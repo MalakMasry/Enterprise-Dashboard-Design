@@ -1,10 +1,10 @@
 from flask import Flask, jsonify, render_template
 import sqlite3
-import pandas as pandas
-from sqlalcchemy import create_engine
+from sqlite3 import Error
+import pandas as pd
+from sqlalchemy import create_engine
 
 def create_connection(db_file):
-    #create a databse connection to an SQLite database
     conn = None
     try:
         conn = sqlite3.connect(db_file)
@@ -12,25 +12,30 @@ def create_connection(db_file):
         print(e)
     return conn
 
-df = pd.read_csv("Heart.csv")
-connection = create_connection("demo.db")
-df.to_sql('heart_data', connection, if_exists='replace')
-connection.close();
+df = pd.read_csv("enterprise_data.csv")
+connection = create_connection("enterprise.db")
+df.to_sql("enterprise_data", connection, if_exists="replace", index=False)
+connection.close()
 
-db_url = 'sqlite:///demo.db'
-engine = create_engine(db_url, echo=True)
-df_2 = pd.read_sql('select * from heart_data', engine)
-print(df_2)
+engine = create_engine("sqlite:///enterprise.db")
+df_2 = pd.read_sql("select * from enterprise_data", engine)
 
 app = Flask(__name__)
 
-@app.route('/')
+@app.route("/")
 def index():
-    return render_template('index.html')
+    return render_template("index.html")
 
-@app.route('/get-data')
+@app.route("/get-data")
 def get_data():
-    data = [{}]
+    counts = df_2["Branch"].value_counts()
+    data = [{"status": name, "value": int(n)} for name, n in counts.items()]
     return jsonify(data)
 
+if __name__ == "__main__":
+    app.run(debug=True)
+
 #to run the app, use the command: flask --app server run
+
+#pip install -r requirements.txt
+#python server.py
