@@ -85,10 +85,85 @@ def get_chart5():
 # =========================================================
 # 5. MEMBER 3 ROUTES: Chart 06, Chart 07 & Chart 08
 # =========================================================
+
+
 @app.route('/get-chart6')
 def get_chart6():
-    # TODO (Member 3): Query expenses by type -> return records JSON
-    return jsonify([])
+
+    # 1. Read filters
+    scope = request.args.get('scope', 'egypt').strip().lower()
+    currency = request.args.get('currency', 'USD').strip().upper()
+    year = request.args.get('year', 'all').strip().lower()
+
+    # 2. Normalize year
+    if year in ['', 'all', 'all years']:
+        year = 'all'
+
+    # 3. Validate filters
+    if scope not in ['egypt', 'global']:
+        return jsonify({'error': 'Invalid scope'}), 400
+
+    if currency not in ['USD', 'EGP']:
+        return jsonify({'error': 'Invalid currency'}), 400
+
+    if year != 'all' and not year.isdigit():
+        return jsonify({'error': 'Invalid year'}), 400
+
+    # 4. Choose currency column
+    amount_col = 'amount_egp' if currency == 'EGP' else 'amount_usd'
+
+    # 5. Build conditions
+    conditions = ['market = :market']
+    params = {'market': scope.capitalize()}
+
+    conditions.append(f'{amount_col} IS NOT NULL')
+
+    if year != 'all':
+        conditions.append('year = :year')
+        params['year'] = int(year)
+
+    where_clause = ' AND '.join(conditions)
+
+    # 6. SQL Query
+    query = f"""
+        SELECT
+            expense_type,
+            COUNT(*) AS expense_records,
+            ROUND(SUM({amount_col}), 2) AS total_expense,
+            ROUND(
+                100.0 * SUM({amount_col})
+                / SUM(SUM({amount_col})) OVER (),
+                2
+            ) AS percentage
+
+        FROM Expenses
+        WHERE {where_clause}
+        GROUP BY expense_type
+        ORDER BY total_expense DESC
+    """
+
+    # 7. Execute query
+    try:
+        from sqlalchemy import text
+
+        df = pd.read_sql_query(
+            text(query),
+            engine,
+            params=params
+        )
+
+        if df.empty:
+            return jsonify([])
+
+        # Convert DataFrame to JSON
+        records = df.to_dict(orient='records')
+
+        return jsonify(records)
+
+    except Exception as e:
+        app.logger.exception("Chart 6 query failed")
+        return jsonify({'error': 'Could not load expenses data'}), 500
+
 
 
 @app.route('/get-chart7')

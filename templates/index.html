@@ -2,204 +2,38 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Sales Dashboard · Egypt Regional Manager</title>
+
+    <title>Samsung Dashboard</title>
+
+    <!-- amCharts libraries -->
     <script src="https://cdn.amcharts.com/lib/5/index.js"></script>
     <script src="https://cdn.amcharts.com/lib/5/xy.js"></script>
     <script src="https://cdn.amcharts.com/lib/5/percent.js"></script>
     <script src="https://cdn.amcharts.com/lib/5/themes/Animated.js"></script>
+
+    <!-- Our JavaScript file -->
     <script src="{{ url_for('static', filename='chart.js') }}"></script>
+
+    <!-- Our CSS file -->
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+
 </head>
+
 <body>
 
-    <!-- 1. TOP HEADER -->
-    <header class="top-bar">
-        <div>
-            <h1>Sales Dashboard · Egypt Regional Manager</h1>
-            <p class="subtitle">Design mockup with illustrative numbers. Simulated data, not affiliated with any company.</p>
-        </div>
-        <div class="theme-toggle">
-            <button id="btn-light" class="active" data-theme="light">Light</button>
-            <button id="btn-dark" data-theme="dark">Dark</button>
-        </div>
-    </header>
+    <h1>Samsung Sales Dashboard</h1>
 
-    <!-- 2. GLOBAL FILTER BAR -->
-    <section class="filter-bar">
-        <div class="filter-group">
-            <span class="filter-label">SCOPE</span>
-            <label><input type="radio" name="scope" value="egypt" checked> Egypt branches</label>
-            <label><input type="radio" name="scope" value="global"> Egypt vs Global</label>
-        </div>
-
-        <div class="filter-group">
-            <span class="filter-label">CURRENCY</span>
-            <label><input type="radio" name="currency" value="USD" checked> USD</label>
-            <label><input type="radio" name="currency" value="EGP"> EGP</label>
-        </div>
-
-        <div class="filter-group">
-            <span class="filter-label">YEAR</span>
-            <select id="filter-year">
-                <option value="all" selected>All years</option>
-                <option value="2024">2024</option>
-                <option value="2025">2025</option>
-                <option value="2026">2026</option>
-            </select>
-        </div>
-
-        <div class="filter-group">
-            <span class="filter-label">CATEGORY</span>
-            <label><input type="checkbox" name="category" value="Phones" checked> Phones</label>
-            <label><input type="checkbox" name="category" value="Tablets" checked> Tablets</label>
-            <label><input type="checkbox" name="category" value="Wearables" checked> Wearables</label>
-            <label><input type="checkbox" name="category" value="Audio" checked> Audio</label>
-            <label><input type="checkbox" name="category" value="Accessories" checked> Accessories</label>
-        </div>
-    </section>
-
-    <!-- 3. KPI SUMMARY ROW -->
-    <section id="kpi-grid">
-        <div class="kpi-card">
-            <span class="kpi-title">TOTAL REVENUE</span>
-            <div class="kpi-bottom">
-                <span class="kpi-value" id="kpi-revenue">$0.0M</span>
-                <span class="kpi-delta positive" id="kpi-revenue-delta">▲ 0.0% vs previous year</span>
+    <div class="card">
+        <div class="card-header">
+            <div>
+                <h3>Expenses by Type</h3>
+                <p>Q6 - Where does the money go?</p>
             </div>
         </div>
-        <div class="kpi-card">
-            <span class="kpi-title">PROFIT MARGIN</span>
-            <div class="kpi-bottom">
-                <span class="kpi-value" id="kpi-margin">0.0%</span>
-                <span class="kpi-delta positive" id="kpi-margin-delta">▲ 0.0 pts vs previous year</span>
-            </div>
-        </div>
-        <div class="kpi-card">
-            <span class="kpi-title">TARGET ACHIEVEMENT</span>
-            <div class="kpi-bottom">
-                <span class="kpi-value" id="kpi-target">0%</span>
-                <span class="kpi-delta warning" id="kpi-target-delta">0 pts below target</span>
-            </div>
-        </div>
-        <div class="kpi-card">
-            <span class="kpi-title">RETURN RATE</span>
-            <div class="kpi-bottom">
-                <span class="kpi-value" id="kpi-return">0.0%</span>
-                <span class="kpi-delta positive" id="kpi-return-delta">▼ 0.0 pts vs previous year</span>
-            </div>
-        </div>
-    </section>
 
-    <!-- 4. CHARTS GRID (4x2) -->
-    <main id="charts-grid">
-
-        <!-- Card 1 (Member 1) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Monthly Revenue: Egypt vs Global</h3>
-                    <p class="subtitle">01 · How is revenue trending?</p>
-                </div>
-                <div class="pill-toggle" id="toggle-chart1">
-                    <button class="active" data-val="per_branch">Per branch</button>
-                    <button data-val="indexed">Indexed</button>
-                    <button data-val="total">Total</button>
-                </div>
-            </div>
-            <div id="chartdiv1" class="chart"></div>
-        </div>
-
-        <!-- Card 2 (Member 1) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Revenue vs Target by Branch</h3>
-                    <p class="subtitle">02 · Are the branches on target?</p>
-                </div>
-            </div>
-            <div id="chartdiv2" class="chart"></div>
-        </div>
-
-        <!-- Card 3 (Member 2) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Sales Channels by Branch</h3>
-                    <p class="subtitle">03 · How does each branch sell?</p>
-                </div>
-                <div class="pill-toggle" id="toggle-chart3">
-                    <button class="active" data-val="revenue">Revenue</button>
-                    <button data-val="units">Units</button>
-                </div>
-            </div>
-            <div id="chartdiv3" class="chart"></div>
-        </div>
-
-        <!-- Card 4 (Member 2) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Revenue by Product Category</h3>
-                    <p class="subtitle">04 · What sells most? Click a bar to drill down</p>
-                </div>
-                <button id="reset-chart4" class="reset-btn" style="display:none;">← Back</button>
-            </div>
-            <div id="chartdiv4" class="chart"></div>
-        </div>
-
-        <!-- Card 5 (Member 2) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Product Portfolio</h3>
-                    <p class="subtitle">05 · Volume vs margin by product</p>
-                </div>
-            </div>
-            <div id="chartdiv5" class="chart"></div>
-        </div>
-
-        <!-- Card 6 (Member 3) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Expenses by Type</h3>
-                    <p class="subtitle">06 · Where does the money go?</p>
-                </div>
-            </div>
-            <div id="chartdiv6" class="chart"></div>
-        </div>
-
-        <!-- Card 7 (Member 3) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Why Are Products Returned?</h3>
-                    <p class="subtitle">07 · Reasons and what happened next</p>
-                </div>
-                <div class="pill-toggle" id="toggle-chart7">
-                    <button class="active" data-val="count">Count</button>
-                    <button data-val="value">Value</button>
-                </div>
-            </div>
-            <div id="chartdiv7" class="chart"></div>
-        </div>
-
-        <!-- Card 8 (Member 3) -->
-        <div class="card">
-            <div class="card-header">
-                <div>
-                    <h3>Who Buys? Customer Segments</h3>
-                    <p class="subtitle">08 · Which segments buy most?</p>
-                </div>
-                <div class="pill-toggle" id="toggle-chart8">
-                    <button class="active" data-val="age_group">Age group</button>
-                    <button data-val="prev_device">Previous device</button>
-                </div>
-            </div>
-            <div id="chartdiv8" class="chart"></div>
-        </div>
-
-    </main>
+        <div id="chartdiv6" class="chart"></div>
+    </div>
 
 </body>
+
 </html>

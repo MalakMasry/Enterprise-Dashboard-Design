@@ -121,13 +121,131 @@ let root6 = null;
 let root7 = null;
 let root8 = null;
 
+// CHART 06
+// 1. Fetch data from Flask
 function fetchChart6(qs) {
-    // TODO (Member 3): fetch(`/get-chart6?${qs}`) -> updateChart6(data)
-}
-function updateChart6(data) {
-    // TODO (Member 3): Dispose root6 if exists, render Donut Chart in "chartdiv6"
+
+    fetch(`/get-chart6?${qs}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Server error: ${response.status}`);
+            }
+
+            return response.json();
+        })
+        .then(data => {
+
+            if (data.error) {
+                throw new Error(data.error);
+            }
+
+            updateChart6(data);
+
+        })
+        .catch(error => {
+
+            console.error('Chart 6 Error:', error);
+
+            const container = document.getElementById('chartdiv6');
+
+            container.innerHTML =
+                `<p style="padding:20px;color:red;">
+                    Unable to load expenses data: ${error.message}
+                </p>`;
+        });
 }
 
+
+// 2. Create and update Donut Chart
+function updateChart6(data) {
+
+    // Remove previous chart
+    if (root6) {
+        root6.dispose();
+    }
+
+    const container = document.getElementById('chartdiv6');
+
+    container.innerHTML = '';
+
+    if (!data || data.length === 0) {
+        container.innerHTML =
+            '<p style="padding:20px;">No expense data available for these filters.</p>';
+        return;
+    }
+
+    // Create amCharts Root
+    root6 = am5.Root.new('chartdiv6');
+
+    root6.setThemes([
+        am5themes_Animated.new(root6)
+    ]);
+
+    // Get colors from CSS
+    const colors = getThemeColors();
+
+    // Create Pie Chart with a hole (Donut)
+    const chart = root6.container.children.push(
+        am5percent.PieChart.new(root6, {
+            innerRadius: am5.percent(55),
+            layout: root6.horizontalLayout
+        })
+    );
+
+    // Create Pie Series
+    const series = chart.series.push(
+        am5percent.PieSeries.new(root6, {
+            valueField: 'value',
+            categoryField: 'category',
+            alignLabels: false
+        })
+    );
+
+    // Donut appearance
+    series.slices.template.setAll({
+        stroke: am5.color(0xffffff),
+        strokeWidth: 2,
+        tooltipText:
+            '{category}: {value.formatNumber("#,###.00")} ({valuePercentTotal.formatNumber("#.0")}% )'
+    });
+
+    // Hide labels and ticks around slices
+    series.labels.template.set('forceHidden', true);
+    series.ticks.template.set('forceHidden', true);
+
+    // Prepare data for amCharts
+    const chartData = data.map(item => ({
+        category: item.expense_type,
+        value: Number(item.total_expense),
+        percentage: Number(item.percentage)
+    }));
+
+    // Insert data
+    series.data.setAll(chartData);
+
+    // Create legend
+    const legend = chart.children.push(
+        am5.Legend.new(root6, {
+            centerY: am5.percent(50),
+            y: am5.percent(50),
+            layout: root6.verticalLayout
+        })
+    );
+
+    legend.data.setAll(series.dataItems);
+
+    // Format legend labels
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 12
+    });
+
+    // Animate chart
+    series.appear(1000, 100);
+}
+
+
+// Chart 7
 function fetchChart7(qs) {
     // TODO (Member 3): fetch(`/get-chart7?${qs}`) -> updateChart7(data)
 }
@@ -175,12 +293,16 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Year Dropdown
-    document.getElementById('filter-year').addEventListener('change', function () {
+
+// Year Dropdown
+const yearFilter = document.getElementById('filter-year');
+
+if (yearFilter) {
+    yearFilter.addEventListener('change', function () {
         state.year = this.value;
         refreshDashboard();
     });
-
+}
     // Category Checkboxes
     document.querySelectorAll('input[name="category"]').forEach(cb => {
         cb.addEventListener('change', function () {
