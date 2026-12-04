@@ -11,10 +11,10 @@ app = Flask(__name__)
 # =========================================================
 # 1. SHARED FILTER HELPER (Used by all 3 team members)
 # =========================================================
-def get_filters():
+def get_filters(year_override=None):
     scope = request.args.get('scope', 'egypt')          # 'egypt' or 'global'
     currency = request.args.get('currency', 'USD')      # 'USD' or 'EGP'
-    year = request.args.get('year', 'all')              # 'all' or e.g. '2025'
+    year = year_override or request.args.get('year', 'all')             # 'all' or e.g. '2025'
     categories = request.args.getlist('category')       # ['Phones', 'Tablets', ...]
 
     curr_col = 'egp' if currency == 'EGP' else 'usd'
@@ -43,10 +43,38 @@ def index():
 # =========================================================
 # 3. MEMBER 1 ROUTES: KPIs, Chart 01 & Chart 02
 # =========================================================
+def get_revenue(year_override=None):
+    where_sql, curr_col, scope, year, categories = get_filters(year_override)
+    sql = f"""
+        SELECT SUM(s.revenue_{curr_col}) AS revenue
+        FROM Sales s
+        JOIN Locations l ON s.location_id = l.location_id
+        JOIN Products p ON s.product_id = p.product_id
+        {where_sql}
+    """
+    value = pd.read_sql(sql, engine)["revenue"].iloc[0]
+    return None if pd.isna(value) else float(value)
+
 @app.route('/get-kpis')
 def get_kpis():
-    # TODO (Member 1): Query Sales, Sales_Targets, Product_Costs, Expenses -> return KPI JSON
-    return jsonify({})
+    year = request.args.get('year', 'all')
+    scope = request.args.get('scope', 'egypt')
+
+    revenue = get_revenue()
+
+    revenue_change = None
+    if year != 'all':
+        previous = get_revenue(str(int(year) - 1))
+        if revenue is not None and previous:
+            revenue_change = round((revenue - previous) / previous * 100, 1)
+
+    return jsonify({
+        "revenue": {
+            "label": "Egypt revenue" if scope == 'egypt' else "Company revenue",
+            "value": round(revenue, 2) if revenue is not None else None,
+            "change": revenue_change,
+        }
+    })
 
 
 @app.route('/get-chart1')
