@@ -147,11 +147,19 @@ function fetchChart6(qs) {
             console.error('Chart 6 Error:', error);
 
             const container = document.getElementById('chartdiv6');
+            const summaryContainer =
+                document.getElementById('chart6-summary');
+
+            if (root6) {
+                root6.dispose();
+                root6 = null;
+            }
 
             container.innerHTML =
                 `<p style="padding:20px;color:red;">
                     Unable to load expenses data: ${error.message}
                 </p>`;
+            summaryContainer.innerHTML = '';
         });
 }
 
@@ -162,11 +170,41 @@ function updateChart6(data) {
     // Remove previous chart
     if (root6) {
         root6.dispose();
+        root6 = null;
     }
 
     const container = document.getElementById('chartdiv6');
+    const summaryContainer =
+        document.getElementById('chart6-summary');
 
     container.innerHTML = '';
+    summaryContainer.innerHTML = '';
+
+    const totalExpenses = (data || []).reduce(
+        (total, item) => total + Number(item.total_expense || 0),
+        0
+    );
+    const formatter = new Intl.NumberFormat('en-US', {
+        style: 'currency',
+        currency: state.currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+    const summaryItem = document.createElement('div');
+    summaryItem.className = 'chart6-summary-item';
+
+    const summaryLabel = document.createElement('span');
+    summaryLabel.className = 'chart6-summary-label';
+    summaryLabel.textContent = 'Total Expenses';
+
+    const summaryValue = document.createElement('strong');
+    summaryValue.className = 'chart6-summary-value';
+    summaryValue.textContent = formatter.format(totalExpenses);
+
+    summaryItem.appendChild(summaryLabel);
+    summaryItem.appendChild(summaryValue);
+    summaryContainer.appendChild(summaryItem);
 
     if (!data || data.length === 0) {
         container.innerHTML =
@@ -201,8 +239,18 @@ function updateChart6(data) {
         })
     );
 
+    const expenseColors = {
+        Salaries: 0x2563EB,
+        Marketing: 0xF59E0B,
+        Rent: 0x10B981,
+        Logistics: 0xEF4444,
+        Utilities: 0x8B5CF6,
+        Maintenance: 0x64748B
+    };
+
     // Donut appearance
     series.slices.template.setAll({
+        templateField: 'sliceSettings',
         stroke: am5.color(0xffffff),
         strokeWidth: 2,
         tooltipText:
@@ -217,7 +265,10 @@ function updateChart6(data) {
     const chartData = data.map(item => ({
         category: item.expense_type,
         value: Number(item.total_expense),
-        percentage: Number(item.percentage)
+        percentage: Number(item.percentage),
+        sliceSettings: {
+            fill: am5.color(expenseColors[item.expense_type] || 0x64748B)
+        }
     }));
 
     // Insert data

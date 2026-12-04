@@ -299,6 +299,31 @@ body {
 
 
 /* =========================================================
+   CHART 06 - EXPENSES SUMMARY
+   ========================================================= */
+
+.chart6-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 4px 0 12px;
+}
+
+.chart6-summary-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.chart6-summary-value {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+
+/* =========================================================
    CHART 07 - RETURNS SUMMARY (by beshoy)
    ========================================================= */
 
