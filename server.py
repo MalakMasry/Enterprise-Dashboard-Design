@@ -166,12 +166,147 @@ def get_chart6():
 
 
 
+#chart 7
 @app.route('/get-chart7')
 def get_chart7():
-    # TODO (Member 3): Query return reasons by resolution status -> return records JSON
-    return jsonify([])
+
+    # 1. Read global filters
+    scope = request.args.get('scope', 'egypt').strip().lower()
+    year = request.args.get('year', 'all').strip().lower()
+    selected_categories = request.args.getlist('category')
+
+    # 2. Normalize year
+    if year in ['', 'all', 'all years']:
+        year = 'all'
+
+    # 3. Validate filters
+    if scope not in ['egypt', 'global']:
+        return jsonify({'error': 'Invalid scope'}), 400
+
+    if year != 'all' and not year.isdigit():
+        return jsonify({'error': 'Invalid year'}), 400
+
+    # 4. Map shared filter names to the product categories in the database
+    category_mapping = {
+        'Phones': ['Galaxy A', 'Galaxy M', 'Galaxy S', 'Galaxy Z'],
+        'Tablets': ['Galaxy Tab'],
+        'Wearables': ['Galaxy Watch'],
+        'Audio': ['Galaxy Buds'],
+        'Accessories': ['Accessories']
+    }
+
+    conditions = []
+
+    params = {}
+
+    # Scope filter
+    if scope == 'egypt':
+        conditions.append("l.country = :country")
+        params['country'] = 'Egypt'
+    else:
+        conditions.append("l.country != :country")
+        params['country'] = 'Egypt'
+
+    # Year filter
+    if year != 'all':
+        conditions.append("s.year = :year")
+        params['year'] = int(year)
+
+    # Category filter
+    if selected_categories:
+        actual_categories = []
+        for category in selected_categories:
+            actual_categories.extend(category_mapping.get(category, []))
+
+        if not actual_categories:
+            return jsonify({
+                'reasons': [],
+                'summary': {
+                    'Returned': 0,
+                    'Exchanged': 0,
+                    'Kept': 0
+                }
+            })
+
+        category_placeholders = []
+        for i, category in enumerate(actual_categories):
+            key = f'category_{i}'
+            category_placeholders.append(f':{key}')
+            params[key] = category
+
+        conditions.append(
+            f"p.category IN ({', '.join(category_placeholders)})"
+        )
+
+    where_clause = " AND ".join(conditions)
+
+    # 5. Query return reasons and status summary using the same filters
+    reasons_query = f"""
+        SELECT
+            s.return_reason,
+            SUM(CASE WHEN s.return_status = 'Returned' THEN 1 ELSE 0 END)
+                AS returned_count,
+            SUM(CASE WHEN s.return_status = 'Exchanged' THEN 1 ELSE 0 END)
+                AS exchanged_count,
+            COUNT(*) AS total_count
+        FROM Sales s
+        JOIN Locations l
+            ON s.location_id = l.location_id
+        JOIN Products p
+            ON s.product_id = p.product_id
+        WHERE {where_clause}
+          AND s.return_status IN ('Returned', 'Exchanged')
+          AND s.return_reason IS NOT NULL
+          AND TRIM(s.return_reason) != ''
+        GROUP BY s.return_reason
+        ORDER BY total_count DESC
+    """
+
+    summary_query = f"""
+        SELECT s.return_status, COUNT(*) AS total_count
+        FROM Sales s
+        JOIN Locations l
+            ON s.location_id = l.location_id
+        JOIN Products p
+            ON s.product_id = p.product_id
+        WHERE {where_clause}
+          AND s.return_status IN ('Returned', 'Exchanged', 'Kept')
+        GROUP BY s.return_status
+    """
+
+    try:
+        from sqlalchemy import text
+
+        reasons_df = pd.read_sql_query(
+            text(reasons_query),
+            engine,
+            params=params
+        )
+        summary_df = pd.read_sql_query(
+            text(summary_query),
+            engine,
+            params=params
+        )
+
+        summary = {
+            'Returned': 0,
+            'Exchanged': 0,
+            'Kept': 0
+        }
+        for _, row in summary_df.iterrows():
+            summary[row['return_status']] = int(row['total_count'])
+
+        return jsonify({
+            'reasons': reasons_df.to_dict(orient='records'),
+            'summary': summary
+        })
+
+    except Exception:
+        app.logger.exception("Chart 7 query failed")
+        return jsonify({'error': 'Could not load returns data'}), 500
 
 
+#Chart 8
 @app.route('/get-chart8')
 def get_chart8():
     # TODO (Member 3): Query customer segments by age group / previous device -> return records JSON

@@ -245,14 +245,238 @@ function updateChart6(data) {
 }
 
 
+
 // Chart 7
+// 1. Fetch data from Flask
 function fetchChart7(qs) {
-    // TODO (Member 3): fetch(`/get-chart7?${qs}`) -> updateChart7(data)
-}
-function updateChart7(data) {
-    // TODO (Member 3): Dispose root7 if exists, render Stacked Returns Bar Chart in "chartdiv7"
+    fetch(`/get-chart7?${qs}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Server error: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.error) {
+                throw new Error(data.error);
+            }
+
+            updateChart7(data);
+        })
+        .catch(error => {
+            console.error('Chart 7 Error:', error);
+
+            const chartContainer =
+                document.getElementById('chartdiv7');
+
+            const summaryContainer =
+                document.getElementById('chart7-summary');
+
+            if (root7) {
+                root7.dispose();
+                root7 = null;
+            }
+
+            chartContainer.innerHTML =
+                `<p style="padding:20px;color:red;">
+                    Unable to load returns data: ${error.message}
+                </p>`;
+
+            summaryContainer.innerHTML = '';
+        });
 }
 
+// 2. Create and update Stacked Bar Chart with Summary
+function updateChart7(data) {
+
+    // Remove previous chart
+    if (root7) {
+        root7.dispose();
+        root7 = null;
+    }
+
+    const chartContainer =
+        document.getElementById('chartdiv7');
+
+    const summaryContainer =
+        document.getElementById('chart7-summary');
+
+    chartContainer.innerHTML = '';
+    summaryContainer.innerHTML = '';
+
+    const reasons = data.reasons || [];
+    const summary = data.summary || {};
+
+    // 1. Update status summary
+    const statuses = [
+        {
+            name: 'Returned',
+            color: '#D64545'
+        },
+        {
+            name: 'Exchanged',
+            color: '#F2A541'
+        },
+        {
+            name: 'Kept',
+            color: '#12B3A8'
+        }
+    ];
+
+    const total =
+        (summary.Returned || 0) +
+        (summary.Exchanged || 0) +
+        (summary.Kept || 0);
+
+    statuses.forEach(status => {
+
+        const count = summary[status.name] || 0;
+
+        const percentage = total > 0
+            ? (count / total * 100).toFixed(1)
+            : '0.0';
+
+        const item = document.createElement('div');
+        item.className = 'chart7-summary-item';
+
+        const label = document.createElement('span');
+        label.className = 'chart7-summary-label';
+        label.textContent = status.name;
+
+        const value = document.createElement('strong');
+        value.className = 'chart7-summary-value';
+        value.textContent =
+            `${count.toLocaleString()} (${percentage}%)`;
+
+        const dot = document.createElement('span');
+        dot.className = 'chart7-summary-dot';
+        dot.style.backgroundColor = status.color;
+
+        item.appendChild(dot);
+        item.appendChild(label);
+        item.appendChild(value);
+
+        summaryContainer.appendChild(item);
+    });
+
+    if (reasons.length === 0) {
+        chartContainer.innerHTML =
+            '<p style="padding:20px;">No returns data available for these filters.</p>';
+        return;
+    }
+
+    // 2. Create amCharts Root
+    root7 = am5.Root.new('chartdiv7');
+
+    root7.setThemes([
+        am5themes_Animated.new(root7)
+    ]);
+
+    const colors = getThemeColors();
+
+    // 3. Create horizontal XY chart
+    const chart = root7.container.children.push(
+        am5xy.XYChart.new(root7, {
+            panX: false,
+            panY: false,
+            wheelX: 'none',
+            wheelY: 'none',
+            layout: root7.verticalLayout
+        })
+    );
+
+    // 4. Y axis: Return reasons
+    const yRenderer = am5xy.AxisRendererY.new(root7, {
+        inversed: true,
+        minGridDistance: 30
+    });
+
+    yRenderer.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11
+    });
+
+    yRenderer.grid.template.set('visible', false);
+
+    const yAxis = chart.yAxes.push(
+        am5xy.CategoryAxis.new(root7, {
+            categoryField: 'return_reason',
+            renderer: yRenderer
+        })
+    );
+
+    // 5. X axis: Count
+    const xRenderer = am5xy.AxisRendererX.new(root7, {});
+
+    xRenderer.labels.template.setAll({
+        fill: am5.color(colors.secondary),
+        fontSize: 11
+    });
+
+    const xAxis = chart.xAxes.push(
+        am5xy.ValueAxis.new(root7, {
+            min: 0,
+            extraMax: 0.05,
+            renderer: xRenderer
+        })
+    );
+
+    // 6. Set category data
+    yAxis.data.setAll(reasons);
+
+    // 7. Helper to create each stacked series
+    function createSeries(name, field, color) {
+
+        const series = chart.series.push(
+            am5xy.ColumnSeries.new(root7, {
+                name: name,
+                xAxis: xAxis,
+                yAxis: yAxis,
+                valueXField: field,
+                categoryYField: 'return_reason',
+                stacked: true
+            })
+        );
+
+        series.columns.template.setAll({
+            height: am5.percent(65),
+            fill: am5.color(color),
+            strokeOpacity: 0,
+            tooltipText: `${name}: {${field}}`
+        });
+
+        series.data.setAll(reasons);
+        series.appear(800);
+
+        return series;
+    }
+
+    // Returned and Exchanged are stacked together
+    createSeries('Returned', 'returned_count', '#D64545');
+    createSeries('Exchanged', 'exchanged_count', '#F2A541');
+
+    // 8. Legend
+    const legend = chart.children.push(
+        am5.Legend.new(root7, {
+            centerX: am5.percent(50),
+            x: am5.percent(50),
+            layout: root7.horizontalLayout
+        })
+    );
+
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11
+    });
+
+    legend.data.setAll(chart.series.values);
+
+    // 9. Animate chart
+    chart.appear(800, 100);
+}
+
+
+//chart 8
 function fetchChart8(qs) {
     // TODO (Member 3): fetch(`/get-chart8?${qs}`) -> updateChart8(data)
 }

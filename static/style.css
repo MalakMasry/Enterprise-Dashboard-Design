@@ -296,6 +296,45 @@ body {
     height: 260px;
 }
 
+
+
+/* =========================================================
+   CHART 07 - RETURNS SUMMARY (by beshoy)
+   ========================================================= */
+
+.chart7-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 4px 0 12px;
+}
+
+.chart7-summary-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.chart7-summary-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.chart7-summary-value {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.chart7 {
+    height: 260px;
+}
+
+
+
 /* =========================================================
    7. RESPONSIVE BREAKPOINTS
    ========================================================= */
@@ -311,3 +350,4 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
