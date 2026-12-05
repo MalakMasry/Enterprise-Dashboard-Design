@@ -160,8 +160,16 @@ function updateChart1(data) {
             tooltip: am5.Tooltip.new(root1, { labelText: "{name}: {valueY.formatNumber('#,###')}" })
         }));
         series.strokes.template.setAll({ strokeWidth: 2.5 });
+        series.bullets.push(() => am5.Bullet.new(root1, {
+            sprite: am5.Circle.new(root1, {
+                radius: 3,
+                fill: am5.color(color),
+                stroke: am5.color(color)
+            })
+        }));
         series.data.setAll(rows);
     });
+    chart.set('cursor', am5xy.XYCursor.new(root1, { behavior: 'none' }));
     const legend = chart.children.push(am5.Legend.new(root1, { centerX: am5.p50, x: am5.p50 }));
     legend.labels.template.setAll({ fill: am5.color(colors.text), fontSize: 11 });
     legend.data.setAll(chart.series.values);
@@ -217,7 +225,8 @@ function updateChart2(data) {
     }));
     bars.columns.template.setAll({
         cornerRadiusTR: 3, cornerRadiusBR: 3,
-        fill: am5.color(colors.egypt)
+        fill: am5.color(colors.egypt),
+        tooltipText: "{categoryY}\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchievement: {achievement}%"
     });
     bars.columns.template.adapters.add('fill', (fill, target) => {
         const achievement = target.dataItem && target.dataItem.dataContext.achievement;
@@ -303,7 +312,8 @@ function updateChart3(data) {
         }));
         series.columns.template.setAll({
             fill: am5.color([colors.egypt, colors.teal, colors.amber, colors.purple][index % 4]),
-            strokeOpacity: 0
+            strokeOpacity: 0,
+            tooltipText: '{name}: {valueY.formatNumber("#,###")}'
         });
         series.data.setAll(branches.map(branch => {
             const item = data.find(record =>
@@ -377,7 +387,10 @@ function updateChart4(data) {
         tooltip: am5.Tooltip.new(root4, { labelText: '{categoryX}: {valueY.formatNumber("#,###")}' })
     }));
     series.columns.template.setAll({
-        fill: am5.color(colors.egypt), strokeOpacity: 0, cursorOverStyle: 'pointer'
+        fill: am5.color(colors.egypt),
+        strokeOpacity: 0,
+        cursorOverStyle: 'pointer',
+        tooltipText: '{categoryX}: {valueY.formatNumber("#,###")}'
     });
     series.columns.template.events.on('click', event => {
         if (!drilldownCategory && event.target.dataItem) {
