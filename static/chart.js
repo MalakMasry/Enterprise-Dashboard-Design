@@ -5,7 +5,7 @@ const state = {
     scope: 'egypt',
     currency: 'USD',
     year: 'all',
-    categories: ['Phones', 'Tablets', 'Wearables', 'Audio', 'Accessories'],
+        categories: ['Phones', 'Tablets', 'Wearables', 'Audio', 'Accessories', 'Home and Display'],
     theme: 'light',
     chart1View: 'smooth'
 };
@@ -209,10 +209,91 @@ function updateChart1(data) {
 }
 
 function fetchChart2(qs) {
-    // TODO (Member 1): fetch(`/get-chart2?${qs}`) -> updateChart2(data)
+    fetch(`/get-chart2?${qs}`)
+        .then(res => res.json())
+        .then(data => updateChart2(data))
+        .catch(err => console.error('Chart 2 fetch failed:', err));
 }
+
 function updateChart2(data) {
-    // TODO (Member 1): Dispose root2 if exists, render Bullet Target Bar Chart in "chartdiv2"
+    if (root2) { root2.dispose(); root2 = null; }
+    if (!data || data.length === 0) return;
+
+    const c = getThemeColors();
+
+    // Bar color shows how each branch is doing against its target
+    data.forEach(d => {
+        let color = d.kind === 'global' ? c.global : c.egypt;   // grey for the global benchmark
+        if (d.achievement !== null) {
+            color = d.achievement >= 100 ? c.good : d.achievement >= 90 ? c.warning : c.bad;
+        }
+        d.columnSettings = { fill: am5.color(color) };
+    });
+
+    root2 = am5.Root.new("chartdiv2");
+    root2.setThemes([am5themes_Animated.new(root2)]);
+
+    const chart = root2.container.children.push(am5xy.XYChart.new(root2, {
+        panX: false, panY: false, wheelX: "none", wheelY: "none"
+    }));
+
+    // Y axis: one row per branch
+    const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root2, {
+        categoryField: "branch",
+        renderer: am5xy.AxisRendererY.new(root2, { minGridDistance: 20, cellStartLocation: 0.15, cellEndLocation: 0.85 })
+    }));
+    yAxis.data.setAll(data);
+
+    // X axis: revenue
+    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root2, {
+        numberFormat: "#.#a",
+        min: 0,
+        renderer: am5xy.AxisRendererX.new(root2, {})
+    }));
+
+    [xAxis, yAxis].forEach(axis => {
+        axis.get("renderer").labels.template.setAll({ fill: am5.color(c.secondary), fontSize: 11 });
+        axis.get("renderer").grid.template.setAll({ stroke: am5.color(c.secondary), strokeOpacity: 0.2 });
+    });
+
+    // Revenue bars
+    const bars = chart.series.push(am5xy.ColumnSeries.new(root2, {
+        name: "Revenue",
+        xAxis: xAxis,
+        yAxis: yAxis,
+        valueXField: "revenue",
+        categoryYField: "branch",
+        tooltip: am5.Tooltip.new(root2, {
+            labelText: "{categoryY}\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchieved: {achievement}%"
+        })
+    }));
+    bars.columns.template.setAll({ templateField: "columnSettings", cornerRadiusTR: 3, cornerRadiusBR: 3 });
+    bars.data.setAll(data);
+
+    // Target marker: a thin vertical line on each bar's row
+    const markers = chart.series.push(am5xy.LineSeries.new(root2, {
+        name: "Target",
+        xAxis: xAxis,
+        yAxis: yAxis,
+        valueXField: "target",
+        categoryYField: "branch",
+        strokeOpacity: 0
+    }));
+    markers.bullets.push(function () {
+        return am5.Bullet.new(root2, {
+            locationY: 0.5,
+            sprite: am5.Rectangle.new(root2, {
+                width: 3, height: 26,
+                centerX: am5.p50, centerY: am5.p50,
+                fill: am5.color(c.text)
+            })
+        });
+    });
+    markers.data.setAll(data);
+
+    chart.set("cursor", am5xy.XYCursor.new(root2, { behavior: "none" }));
+    bars.appear(800);
+    chart.appear(800, 100);
 }
 
 

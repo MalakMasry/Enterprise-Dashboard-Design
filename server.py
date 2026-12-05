@@ -11,6 +11,16 @@ app = Flask(__name__)
 # =========================================================
 # 1. SHARED FILTER HELPER (Used by all 3 team members)
 # =========================================================
+# Maps each checkbox on the page to the category names stored in the database
+CATEGORY_GROUPS = {
+    'Phones': ['Galaxy A', 'Galaxy M', 'Galaxy S', 'Galaxy Z'],
+    'Tablets': ['Galaxy Tab'],
+    'Wearables': ['Galaxy Watch'],
+    'Audio': ['Galaxy Buds'],
+    'Accessories': ['Accessories'],
+    'Home and Display': ['Appliances', 'Monitor', 'Smart TV'],
+}
+
 def get_filters(year_override=None):
     scope = request.args.get('scope', 'egypt')          # 'egypt' or 'global'
     currency = request.args.get('currency', 'USD')      # 'USD' or 'EGP'
@@ -25,7 +35,8 @@ def get_filters(year_override=None):
     if year != 'all':
         conditions.append(f"s.year = {int(year)}")
     if categories:
-        cats_str = ", ".join([f"'{c}'" for c in categories])
+        db_cats = [name for group in categories for name in CATEGORY_GROUPS.get(group, [group])]
+        cats_str = ", ".join([f"'{c}'" for c in db_cats])
         conditions.append(f"p.category IN ({cats_str})")
 
     where_sql = ("WHERE " + " AND ".join(conditions)) if conditions else ""
@@ -240,8 +251,73 @@ def get_chart1():
 
 @app.route('/get-chart2')
 def get_chart2():
-    # TODO (Member 1): Query revenue vs target by branch -> return records JSON
-    return jsonify([])
+    _, _, scope, year, _ = get_filters()
+    col = 'egp' if request.args.get('currency') == 'EGP' else 'usd'
+
+    if scope == 'global':
+        yr = f"AND s.year = {int(year)}" if year != 'all' else ""
+        t_year = f"WHERE year = {int(year)}" if year != 'all' else ""
+
+        egypt_rev = pd.read_sql(f"""
+            SELECT SUM(s.revenue_usd) AS v
+            FROM Sales s JOIN Locations l ON s.location_id = l.location_id
+            WHERE l.country = 'Egypt' {yr}""", engine)["v"].iloc[0]
+        global_rev = pd.read_sql(f"""
+            SELECT SUM(s.revenue_usd) AS v
+            FROM Sales s JOIN Locations l ON s.location_id = l.location_id
+            WHERE l.country != 'Egypt' {yr}""", engine)["v"].iloc[0]
+        n = pd.read_sql("SELECT COUNT(DISTINCT country) AS n FROM Locations WHERE country != 'Egypt'", engine)["n"].iloc[0]
+        egypt_target = pd.read_sql(f"SELECT SUM(target_revenue_usd) AS v FROM Sales_Targets {t_year}", engine)["v"].iloc[0]
+
+        egypt_rev = 0 if pd.isna(egypt_rev) else float(egypt_rev)
+        global_avg = 0 if pd.isna(global_rev) else float(global_rev) / n
+        target = None if pd.isna(egypt_target) or egypt_target == 0 else float(egypt_target)
+
+        return jsonify([
+            {"branch": "Global (avg per country)", "revenue": round(global_avg, 2),
+             "target": None, "achievement": None, "kind": "global"},
+            {"branch": "Egypt (total)", "revenue": round(egypt_rev, 2),
+             "target": round(target, 2) if target is not None else None,
+             "achievement": round(egypt_rev / target * 100, 1) if target is not None else None,
+             "kind": "egypt"},
+        ])
+
+    rev_where = "WHERE l.country = 'Egypt'"
+    tgt_where = ""
+    if year != 'all':
+        rev_where += f" AND s.year = {int(year)}"
+        tgt_where = f"WHERE t.year = {int(year)}"
+
+    revenue = pd.read_sql(f"""
+        SELECT b.branch_name AS branch, SUM(s.revenue_{col}) AS revenue
+        FROM Sales s
+        JOIN Locations l ON s.location_id = l.location_id
+        JOIN Branches b ON s.branch_id = b.branch_id
+        {rev_where}
+        GROUP BY b.branch_name
+    """, engine)
+
+    targets = pd.read_sql(f"""
+        SELECT b.branch_name AS branch, SUM(t.target_revenue_{col}) AS target
+        FROM Sales_Targets t
+        JOIN Branches b ON t.branch_id = b.branch_id
+        {tgt_where}
+        GROUP BY b.branch_name
+    """, engine)
+
+    df = revenue.merge(targets, on='branch', how='left')      # keep branches even with no target
+    df = df.sort_values('revenue')                             # smallest first, so the biggest ends on top
+
+    records = []
+    for _, r in df.iterrows():
+        target = None if pd.isna(r['target']) or r['target'] == 0 else float(r['target'])
+        records.append({
+            "branch": r['branch'].replace('Samsung Store - ', ''),
+            "revenue": round(float(r['revenue']), 2),
+            "target": round(target, 2) if target is not None else None,
+            "achievement": round(float(r['revenue']) / target * 100, 1) if target is not None else None,
+        })
+    return jsonify(records)
 
 
 # =========================================================
