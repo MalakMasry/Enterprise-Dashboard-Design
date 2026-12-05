@@ -301,3 +301,8 @@ body {
         grid-template-columns: 1fr;
     }
 }
+
+.filter-group label:has(input:disabled) {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
