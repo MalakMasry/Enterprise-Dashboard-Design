@@ -85,12 +85,20 @@
         </div>
     </section>
 
+    <nav class="view-tabs" aria-label="Dashboard views">
+        <button type="button" class="view-tab-btn active" data-view="sales">Sales &amp; Branch Performance</button>
+        <button type="button" class="view-tab-btn" data-view="ops">Products, Customers &amp; Margin</button>
+    </nav>
+
     <main id="charts-grid">
-        <section class="card">
+        <!-- =====================================================
+             TAB 1: SALES & BRANCH PERFORMANCE (8+4 and 7+5)
+             ===================================================== -->
+        <section class="card span-8" data-tab="sales">
             <div class="card-header">
                 <div>
                     <h3>Monthly Revenue: Egypt vs Global</h3>
-                    <p class="subtitle">01 · How is revenue trending?</p>
+                    <p class="subtitle">How is revenue trending across branches?</p>
                 </div>
                 <div class="pill-toggle" id="toggle-chart1">
                     <button type="button" data-val="monthly">Monthly</button>
@@ -98,75 +106,74 @@
                     <button type="button" data-val="indexed">Indexed</button>
                 </div>
             </div>
-            <div id="chartdiv1" class="chart"></div>
+            <div id="chartdiv1" class="chart chart-tall"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-4" data-tab="sales">
             <div class="card-header">
                 <div>
                     <h3>Revenue vs Target by Branch</h3>
-                    <p class="subtitle">02 · Are the branches on target?</p>
+                    <p class="subtitle">Branch leaderboard &amp; target pacing</p>
                 </div>
             </div>
-            <div id="chartdiv2" class="chart"></div>
+            <div id="chartdiv2" class="chart chart-med"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-7" data-tab="sales">
             <div class="card-header">
                 <div>
                     <h3>Sales Channels by Branch</h3>
-                    <p class="subtitle">03 · How does each branch sell?</p>
+                    <p class="subtitle">Authorized Dealer, Online &amp; Retail Store split</p>
                 </div>
-
                 <div class="pill-toggle" id="toggle-chart3">
                     <button type="button" class="active" data-val="revenue">Revenue</button>
                     <button type="button" data-val="units">Units</button>
                 </div>
             </div>
-
-            <div id="chartdiv3" class="chart"></div>
+            <div id="chartdiv3" class="chart chart-tall"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-5" data-tab="sales">
             <div class="card-header">
                 <div>
                     <h3>Revenue by Product Category</h3>
-                    <p class="subtitle">04 · What sells most? Click a bar to drill down</p>
+                    <p class="subtitle">Click any bar to drill down</p>
                 </div>
                 <button type="button" id="reset-chart4" class="reset-btn" style="display:none;">← Back</button>
             </div>
-
-            <div id="chartdiv4" class="chart"></div>
+            <div id="chartdiv4" class="chart chart-med"></div>
         </section>
 
-        <section class="card">
+        <!-- =====================================================
+             TAB 2: PRODUCTS, CUSTOMERS & MARGIN (7+5 and 5+7)
+             ===================================================== -->
+        <section class="card span-7 tab-hidden" data-tab="ops">
             <div class="card-header">
                 <div>
                     <h3>Product Portfolio</h3>
-                    <p class="subtitle">05 · Volume vs margin by product</p>
+                    <p class="subtitle">Volume vs. profit margin by SKU</p>
                 </div>
             </div>
-
-            <div id="chartdiv5" class="chart"></div>
+            <div id="chartdiv5" class="chart chart-xl"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-5 tab-hidden" data-tab="ops">
             <div class="card-header">
                 <div>
                     <h3>Expenses by Type</h3>
-                    <p class="subtitle">06 · Where does the money go?</p>
+                    <p class="subtitle">Operating cost distribution &amp; YoY change</p>
                 </div>
             </div>
             <div id="chart6-summary" class="chart6-summary"></div>
             <div id="chart6-yoy" class="chart6-yoy"></div>
-            <div id="chartdiv6" class="chart"></div>
+            <div id="chartdiv6" class="chart chart-xl"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-5 tab-hidden" data-tab="ops">
             <div class="card-header">
                 <div>
                     <h3>Why Are Products Returned?</h3>
-                    <p class="subtitle">07 · Reasons and what happened next</p>
+                    <p class="subtitle">Return reasons &amp; exchange outcomes</p>
                 </div>
                 <div class="pill-toggle" id="toggle-chart7">
                     <button type="button" class="active" data-val="count">Count</button>
@@ -177,11 +184,11 @@
             <div id="chartdiv7" class="chart chart7"></div>
         </section>
 
-        <section class="card">
+        <section class="card span-7 tab-hidden" data-tab="ops">
             <div class="card-header">
                 <div>
                     <h3>Who Buys? Customer Segments</h3>
-                    <p class="subtitle">08 · Which segments buy most?</p>
+                    <p class="subtitle">Revenue contribution by demographic</p>
                 </div>
                 <div class="pill-toggle" id="toggle-chart8">
                     <button type="button" class="active" data-val="age">Age group</button>
@@ -191,5 +198,24 @@
             <div id="chartdiv8" class="chart chart8"></div>
         </section>
     </main>
+
+    <script>
+        document.addEventListener('click', (e) => {
+            const btn = e.target.closest('.view-tab-btn');
+            if (!btn) return;
+
+            const targetView = btn.dataset.view;
+
+            document.querySelectorAll('.view-tab-btn').forEach(b => {
+                b.classList.toggle('active', b === btn);
+            });
+
+            document.querySelectorAll('#charts-grid .card').forEach(card => {
+                card.classList.toggle('tab-hidden', card.dataset.tab !== targetView);
+            });
+
+            window.dispatchEvent(new Event('resize'));
+        });
+    </script>
 </body>
 </html>
