@@ -127,51 +127,197 @@ function updateChart1(data) {
     if (root1) root1.dispose();
     const container = document.getElementById('chartdiv1');
     container.innerHTML = '';
+
+    // Dynamically update card title & subtitle based on active scope
+    const cardHeader = container.closest('.card')?.querySelector('.card-header');
+    if (cardHeader) {
+        const titleEl = cardHeader.querySelector('h3');
+        const subEl = cardHeader.querySelector('.subtitle');
+        if (titleEl && subEl) {
+            if (state.scope === 'global') {
+                titleEl.textContent = 'Monthly Revenue: Egypt vs Global';
+                subEl.textContent = 'Regional benchmark comparison over time';
+            } else {
+                titleEl.textContent = 'Monthly Revenue by Branch';
+                subEl.textContent = 'Hover legend to spotlight · Click to toggle';
+            }
+        }
+    }
+
     if (!data.series || data.series.length === 0) {
         container.textContent = 'No revenue data available for these filters.';
         return;
     }
+
     const colors = getThemeColors();
     root1 = am5.Root.new('chartdiv1');
     root1.setThemes([am5themes_Animated.new(root1)]);
+
     const chart = root1.container.children.push(am5xy.XYChart.new(root1, {
-        panX: false, panY: false, wheelX: 'none', wheelY: 'none',
+        panX: false,
+        panY: false,
+        wheelX: 'none',
+        wheelY: 'none',
         layout: root1.verticalLayout
     }));
+
     const xAxis = chart.xAxes.push(am5xy.DateAxis.new(root1, {
         baseInterval: { timeUnit: 'month', count: 1 },
         renderer: am5xy.AxisRendererX.new(root1, { minGridDistance: 60 })
     }));
+
     const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root1, {
         numberFormat: state.chart1View === 'indexed' ? '#' : '#.#a',
         renderer: am5xy.AxisRendererY.new(root1, {})
     }));
+
     [xAxis, yAxis].forEach(axis => {
-        axis.get('renderer').labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 11 });
-        axis.get('renderer').grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.2 });
+        axis.get('renderer').labels.template.setAll({
+            fill: am5.color(colors.secondary),
+            fontSize: 11
+        });
+        axis.get('renderer').grid.template.setAll({
+            stroke: am5.color(colors.secondary),
+            strokeOpacity: 0.15
+        });
     });
+
+    // Add a dashed 100 baseline when viewing Indexed mode
+    if (state.chart1View === 'indexed') {
+        const rangeDataItem = yAxis.makeDataItem({ value: 100 });
+        const range = yAxis.createAxisRange(rangeDataItem);
+        range.get('grid').setAll({
+            stroke: am5.color(colors.secondary),
+            strokeOpacity: 0.6,
+            strokeDasharray: [4, 4],
+            strokeWidth: 1.5
+        });
+        range.get('label').setAll({
+            text: 'Base 100',
+            fill: am5.color(colors.secondary),
+            fontSize: 10,
+            fontWeight: '600',
+            inside: true,
+            centerY: am5.p100
+        });
+    }
+
     const rows = data.rows.map(row => ({ ...row, date: new Date(row.date).getTime() }));
-    const palette = [colors.egypt, colors.teal, colors.amber, colors.purple, colors.global, colors.good];
-    data.series.forEach((name, index) => {
-        const color = name.startsWith('Global') ? colors.global : palette[index % palette.length];
-        const series = chart.series.push(am5xy.LineSeries.new(root1, {
-            name, xAxis, yAxis, valueYField: name, valueXField: 'date',
+    const palette = [colors.egypt, colors.teal, colors.amber, colors.purple, '#E05A47', colors.good];
+
+    data.series.forEach((rawName, index) => {
+        const isGlobal = rawName.startsWith('Global');
+        const cleanName = rawName.replace(/^Samsung Store\s*-\s*/i, '');
+        const color = isGlobal ? colors.global : palette[index % palette.length];
+
+        // Compact tooltip so 6 stacked items don't cover the chart
+        const tooltip = am5.Tooltip.new(root1, {
+            getFillFromSprite: false,
+            autoTextColor: false,
+            paddingTop: 4,
+            paddingBottom: 4,
+            paddingLeft: 8,
+            paddingRight: 8,
+            labelText: state.chart1View === 'indexed'
+                ? "[bold]{name}[/]: {valueY.formatNumber('#.0')}"
+                : "[bold]{name}[/]: {valueY.formatNumber('#,###')}"
+        });
+
+        tooltip.get('background').setAll({
+            fill: am5.color(color),
+            fillOpacity: 0.92,
+            strokeWidth: 0,
+            cornerRadius: 4
+        });
+
+        tooltip.label.setAll({
+            fill: am5.color('#FFFFFF'),
+            fontSize: 11
+        });
+
+        const series = chart.series.push(am5xy.SmoothedXLineSeries.new(root1, {
+            name: cleanName,
+            xAxis,
+            yAxis,
+            valueYField: rawName,
+            valueXField: 'date',
             stroke: am5.color(color),
-            tooltip: am5.Tooltip.new(root1, { labelText: "{name}: {valueY.formatNumber('#,###')}" })
+            fill: am5.color(color),
+            legendLabelText: '{name}',
+            legendValueText: '',
+            tooltip
         }));
-        series.strokes.template.setAll({ strokeWidth: 2.5 });
-        series.bullets.push(() => am5.Bullet.new(root1, {
-            sprite: am5.Circle.new(root1, {
-                radius: 3,
+
+        series.strokes.template.setAll({
+            strokeWidth: 2.5,
+            strokeDasharray: isGlobal ? [6, 4] : undefined
+        });
+
+        series.bullets.push(() => {
+            const circle = am5.Circle.new(root1, {
+                radius: 4,
                 fill: am5.color(color),
-                stroke: am5.color(color)
-            })
-        }));
+                stroke: am5.color('#ffffff'),
+                strokeWidth: 1.5,
+                opacity: 0
+            });
+            circle.states.create('hover', { opacity: 1 });
+            return am5.Bullet.new(root1, { sprite: circle });
+        });
+
         series.data.setAll(rows);
     });
-    chart.set('cursor', am5xy.XYCursor.new(root1, { behavior: 'none' }));
-    const legend = chart.children.push(am5.Legend.new(root1, { centerX: am5.p50, x: am5.p50 }));
-    legend.labels.template.setAll({ fill: am5.color(colors.text), fontSize: 11 });
+
+    const cursor = chart.set('cursor', am5xy.XYCursor.new(root1, {
+        behavior: 'none',
+        xAxis
+    }));
+    cursor.lineY.set('visible', false);
+
+    // Interactive Legend: Hover to highlight line, Click to toggle visibility
+    const legend = chart.children.push(am5.Legend.new(root1, {
+        centerX: am5.p50,
+        x: am5.p50,
+        marginTop: 10,
+        useDefaultMarker: true
+    }));
+
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500',
+        cursorOverStyle: 'pointer'
+    });
+
+    legend.itemContainers.template.setAll({
+        cursorOverStyle: 'pointer'
+    });
+
+    // Spotlight hovered series and dim others
+    legend.itemContainers.template.events.on('pointerover', (ev) => {
+        const hoveredSeries = ev.dataItem?.dataContext;
+        chart.series.each(s => {
+            if (s === hoveredSeries) {
+                s.strokes.template.setAll({ strokeWidth: 4, strokeOpacity: 1 });
+            } else {
+                s.strokes.template.setAll({ strokeOpacity: 0.18 });
+            }
+        });
+    });
+
+    legend.itemContainers.template.events.on('pointerout', () => {
+        chart.series.each(s => {
+            s.strokes.template.setAll({ strokeWidth: 2.5, strokeOpacity: 1 });
+        });
+    });
+
+    legend.itemContainers.template.events.on('click', (ev) => {
+        const series = ev.dataItem?.dataContext;
+        if (series) {
+            series.isHidden() ? series.show() : series.hide();
+        }
+    });
+
     legend.data.setAll(chart.series.values);
     chart.appear(800, 100);
 }
@@ -190,61 +336,184 @@ function updateChart2(data) {
     if (root2) root2.dispose();
     const container = document.getElementById('chartdiv2');
     container.innerHTML = '';
+
     if (!data || data.length === 0) {
         container.textContent = 'No branch target data available.';
         return;
     }
+
+    // Normalize values and compute achievement fallback if backend returns target without percentage
+    const normalizedData = data.map(item => {
+        const revenue = Number(item.revenue || 0);
+        const target = (item.target !== null && item.target !== undefined && Number(item.target) > 0)
+            ? Number(item.target)
+            : null;
+        const achievement = (item.achievement !== null && item.achievement !== undefined)
+            ? Number(item.achievement)
+            : (target ? Number(((revenue / target) * 100).toFixed(1)) : null);
+
+        return {
+            ...item,
+            revenue,
+            target,
+            achievement,
+            cleanBranch: String(item.branch).replace(/^Samsung Store\s*-\s*/i, '')
+        };
+    });
+
+    const hasTargets = normalizedData.some(item => item.target !== null);
+
+    // Update subtitle dynamically based on whether targets exist
+    const subEl = container.closest('.card')?.querySelector('.subtitle');
+    if (subEl) {
+        subEl.textContent = hasTargets
+            ? (state.year === 'all' ? 'Cumulative revenue vs. cumulative target' : 'Actual revenue vs. target benchmark')
+            : 'Branch revenue ranking (no targets configured yet)';
+    }
+
+    // Sort highest revenue first
+    const sortedData = [...normalizedData].sort((a, b) => b.revenue - a.revenue);
+
     const colors = getThemeColors();
     root2 = am5.Root.new('chartdiv2');
     root2.setThemes([am5themes_Animated.new(root2)]);
+
     const chart = root2.container.children.push(am5xy.XYChart.new(root2, {
-        panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+        panX: false,
+        panY: false,
+        wheelX: 'none',
+        wheelY: 'none',
+        layout: root2.verticalLayout,
+        paddingRight: 42
     }));
+
+    const yRenderer = am5xy.AxisRendererY.new(root2, {
+        inversed: true,
+        minGridDistance: 20,
+        cellStartLocation: 0.18,
+        cellEndLocation: 0.82
+    });
+
+    yRenderer.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500'
+    });
+    yRenderer.grid.template.set('visible', false);
+
     const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root2, {
-        categoryField: 'branch',
-        renderer: am5xy.AxisRendererY.new(root2, {
-            minGridDistance: 20,
-            cellStartLocation: 0.15,
-            cellEndLocation: 0.85
-        })
+        categoryField: 'cleanBranch',
+        renderer: yRenderer
     }));
-    yAxis.data.setAll(data);
+    yAxis.data.setAll(sortedData);
+
+    const xRenderer = am5xy.AxisRendererX.new(root2, {});
+    xRenderer.labels.template.setAll({
+        fill: am5.color(colors.secondary),
+        fontSize: 10
+    });
+    xRenderer.grid.template.setAll({
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.15
+    });
+
     const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root2, {
-        min: 0, numberFormat: '#.#a',
-        renderer: am5xy.AxisRendererX.new(root2, {})
+        min: 0,
+        extraMax: 0.12,
+        numberFormat: '#.#a',
+        renderer: xRenderer
     }));
-    [xAxis, yAxis].forEach(axis => {
-        axis.get('renderer').labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 10 });
-        axis.get('renderer').grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.2 });
-    });
+
+    // 1. Actual Revenue Bars
     const bars = chart.series.push(am5xy.ColumnSeries.new(root2, {
-        name: 'Revenue', xAxis, yAxis, valueXField: 'revenue', categoryYField: 'branch',
-        tooltip: am5.Tooltip.new(root2, {
-            labelText: "{categoryY}\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchievement: {achievement}%"
-        })
-    }));
-    bars.columns.template.setAll({
-        cornerRadiusTR: 3, cornerRadiusBR: 3,
+        name: hasTargets ? 'Actual Revenue' : 'Revenue',
+        xAxis,
+        yAxis,
+        valueXField: 'revenue',
+        categoryYField: 'cleanBranch',
         fill: am5.color(colors.egypt),
-        tooltipText: "{categoryY}\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchievement: {achievement}%"
-    });
-    bars.columns.template.adapters.add('fill', (fill, target) => {
-        const achievement = target.dataItem && target.dataItem.dataContext.achievement;
-        if (achievement === null || achievement === undefined) return fill;
-        return am5.color(achievement >= 100 ? colors.good : achievement >= 90 ? colors.warning : colors.bad);
-    });
-    bars.data.setAll(data);
-    const markers = chart.series.push(am5xy.LineSeries.new(root2, {
-        name: 'Target', xAxis, yAxis, valueXField: 'target', categoryYField: 'branch', strokeOpacity: 0
-    }));
-    markers.bullets.push(() => am5.Bullet.new(root2, {
-        locationY: 0.5,
-        sprite: am5.Rectangle.new(root2, {
-            width: 3, height: 22, centerX: am5.p50, centerY: am5.p50,
-            fill: am5.color(colors.text)
+        tooltip: am5.Tooltip.new(root2, {
+            labelText: hasTargets
+                ? "[bold]{categoryY}[/]\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchievement: {achievement}%"
+                : "[bold]{categoryY}[/]\nRevenue: {valueX.formatNumber('#,###')}"
         })
     }));
-    markers.data.setAll(data.filter(item => item.target !== null));
+
+    bars.columns.template.setAll({
+        cornerRadiusTR: 4,
+        cornerRadiusBR: 4,
+        strokeOpacity: 0,
+        fill: am5.color(colors.egypt)
+    });
+
+    // Color-code by target achievement when targets exist
+    bars.columns.template.adapters.add('fill', (fill, target) => {
+        const achievement = target.dataItem?.dataContext?.achievement;
+        if (achievement === null || achievement === undefined) return fill;
+        return am5.color(
+            achievement >= 100 ? colors.good :
+            achievement >= 90 ? colors.warning : colors.bad
+        );
+    });
+
+    // Direct compact value label at the tip of each bar
+    bars.bullets.push(() => am5.Bullet.new(root2, {
+        locationX: 1,
+        sprite: am5.Label.new(root2, {
+            text: "{valueX.formatNumber('#.#a')}",
+            fill: am5.color(colors.secondary),
+            fontSize: 10,
+            fontWeight: '600',
+            centerY: am5.p50,
+            centerX: am5.p0,
+            dx: 6,
+            populateText: true
+        })
+    }));
+
+    bars.data.setAll(sortedData);
+
+    // 2. Target Benchmark Markers (automatically renders once Sales_Targets has rows)
+    if (hasTargets) {
+        const markers = chart.series.push(am5xy.LineSeries.new(root2, {
+            name: 'Target',
+            xAxis,
+            yAxis,
+            valueXField: 'target',
+            categoryYField: 'cleanBranch',
+            strokeOpacity: 0,
+            fill: am5.color(colors.text)
+        }));
+
+        markers.bullets.push(() => am5.Bullet.new(root2, {
+            locationY: 0.5,
+            sprite: am5.Rectangle.new(root2, {
+                width: 3,
+                height: 20,
+                centerX: am5.p50,
+                centerY: am5.p50,
+                fill: am5.color(colors.text),
+                cornerRadiusTL: 1,
+                cornerRadiusBL: 1,
+                cornerRadiusTR: 1,
+                cornerRadiusBR: 1
+            })
+        }));
+
+        markers.data.setAll(sortedData.filter(item => item.target !== null));
+
+        const legend = chart.children.push(am5.Legend.new(root2, {
+            centerX: am5.p50,
+            x: am5.p50,
+            marginTop: 6
+        }));
+        legend.labels.template.setAll({
+            fill: am5.color(colors.text),
+            fontSize: 10
+        });
+        legend.data.setAll([bars, markers]);
+    }
+
     chart.appear(800, 100);
 }
 
@@ -283,53 +552,146 @@ function updateChart3(data) {
     if (root3) root3.dispose();
     const container = document.getElementById('chartdiv3');
     container.innerHTML = '';
+
     if (!data || data.length === 0) {
         container.textContent = 'No channel data available for these filters.';
         return;
     }
+
     root3 = am5.Root.new('chartdiv3');
     root3.setThemes([am5themes_Animated.new(root3)]);
     const colors = getThemeColors();
+
     const chart = root3.container.children.push(am5xy.XYChart.new(root3, {
-        layout: root3.verticalLayout, panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+        layout: root3.verticalLayout,
+        panX: false,
+        panY: false,
+        wheelX: 'none',
+        wheelY: 'none'
     }));
-    const branches = [...new Set(data.map(item => String(item.branch).replace('Samsung Store - ', '')))];
+
+    const cleanBranch = (raw) => String(raw)
+        .replace(/^Samsung Store\s*-\s*/i, '')
+        .replace('Shubra El Kheima', 'Shubra');
+
+    const branchTotals = {};
+    data.forEach(item => {
+        const b = cleanBranch(item.branch);
+        branchTotals[b] = (branchTotals[b] || 0) + Number(item.value || 0);
+    });
+
+    const branches = Object.keys(branchTotals).sort((a, b) => branchTotals[b] - branchTotals[a]);
     const channels = [...new Set(data.map(item => item.channel))];
+
+    const xRenderer = am5xy.AxisRendererX.new(root3, {
+        minGridDistance: 20,
+        cellStartLocation: 0.16,
+        cellEndLocation: 0.84
+    });
+
+    xRenderer.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500',
+        rotation: -25,
+        centerY: am5.p50,
+        centerX: am5.p100,
+        paddingTop: 6
+    });
+
+    xRenderer.grid.template.setAll({
+        visible: true,
+        location: 1,
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.14
+    });
+
     const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root3, {
         categoryField: 'branch',
-        renderer: am5xy.AxisRendererX.new(root3, { minGridDistance: 35 })
+        renderer: xRenderer
     }));
     xAxis.data.setAll(branches.map(branch => ({ branch })));
+
+    const yRenderer = am5xy.AxisRendererY.new(root3, {});
+    yRenderer.labels.template.setAll({
+        fill: am5.color(colors.secondary),
+        fontSize: 11
+    });
+    yRenderer.grid.template.setAll({
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.15
+    });
+
     const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root3, {
-        min: 0, numberFormat: state.chart3Metric === 'units' ? '#,###' : '#.#a',
-        renderer: am5xy.AxisRendererY.new(root3, {})
+        min: 0,
+        numberFormat: state.chart3Metric === 'units' ? '#,###' : '#.#a',
+        renderer: yRenderer
     }));
+
+    const channelColors = [colors.egypt, colors.teal, colors.amber, colors.purple];
+
     channels.forEach((channel, index) => {
+        const color = channelColors[index % channelColors.length];
         const series = chart.series.push(am5xy.ColumnSeries.new(root3, {
-            name: channel, xAxis, yAxis, valueYField: 'value', categoryXField: 'branch',
+            name: channel,
+            xAxis,
+            yAxis,
+            valueYField: 'value',
+            categoryXField: 'branch',
             clustered: true,
-            tooltip: am5.Tooltip.new(root3, { labelText: '{name}: {valueY.formatNumber("#,###")}' })
+            fill: am5.color(color),
+            stroke: am5.color(color),
+            tooltip: am5.Tooltip.new(root3, {
+                labelText: '[bold]{categoryX}[/] · {name}: {valueY.formatNumber("#,###")}'
+            })
         }));
+
         series.columns.template.setAll({
-            fill: am5.color([colors.egypt, colors.teal, colors.amber, colors.purple][index % 4]),
+            fill: am5.color(color),
             strokeOpacity: 0,
-            tooltipText: '{name}: {valueY.formatNumber("#,###")}'
+            cornerRadiusTL: 3,
+            cornerRadiusTR: 3,
+            width: am5.percent(88),
+            tooltipText: '[bold]{categoryX}[/] · {name}: {valueY.formatNumber("#,###")}'
         });
+
+        series.columns.template.states.create('hover', {
+            fillOpacity: 0.85
+        });
+
         series.data.setAll(branches.map(branch => {
             const item = data.find(record =>
-                String(record.branch).replace('Samsung Store - ', '') === branch && record.channel === channel
+                cleanBranch(record.branch) === branch && record.channel === channel
             );
             return { branch, value: item ? Number(item.value) : 0 };
         }));
     });
+
     const legend = chart.children.unshift(am5.Legend.new(root3, {
-        centerX: am5.p50, x: am5.p50, layout: root3.horizontalLayout
+        centerX: am5.p50,
+        x: am5.p50,
+        marginBottom: 8,
+        layout: root3.horizontalLayout,
+        useDefaultMarker: true
     }));
-    legend.labels.template.setAll({ fill: am5.color(colors.text), fontSize: 10 });
+
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500',
+        cursorOverStyle: 'pointer'
+    });
+
+    legend.itemContainers.template.events.on('click', (ev) => {
+        const series = ev.dataItem?.dataContext;
+        if (series) {
+            series.isHidden() ? series.show() : series.hide();
+        }
+    });
+
     legend.data.setAll(chart.series.values);
     chart.appear(800, 100);
 }
-
 
 // =========================================================
 // CHART 04: Revenue by Category + Drill Down
@@ -353,52 +715,137 @@ function updateChart4(data) {
     if (root4) root4.dispose();
     const container = document.getElementById('chartdiv4');
     container.innerHTML = '';
+
+    const cardHeader = container.closest('.card')?.querySelector('.card-header');
+    const titleEl = cardHeader?.querySelector('h3');
+    const subEl = cardHeader?.querySelector('.subtitle');
+
+    if (titleEl && subEl) {
+        if (drilldownCategory) {
+            titleEl.textContent = `Revenue: ${drilldownCategory}`;
+            subEl.textContent = 'Top products in category · Click Back to return';
+        } else {
+            titleEl.textContent = 'Revenue by Product Category';
+            subEl.textContent = 'Click any bar to drill down into products';
+        }
+    }
+
     const resetButton = document.getElementById('reset-chart4');
     resetButton.style.display = drilldownCategory ? '' : 'none';
     resetButton.onclick = () => {
         drilldownCategory = null;
         fetchChart4(getQueryString());
     };
+
     if (!data || data.length === 0) {
         container.textContent = 'No product category data available for these filters.';
         return;
     }
+
     root4 = am5.Root.new('chartdiv4');
     root4.setThemes([am5themes_Animated.new(root4)]);
-    root4.numberFormatter.set('numberFormat', state.currency === 'EGP' ? "#,### 'EGP'" : '$#,###');
     const colors = getThemeColors();
     const field = drilldownCategory ? 'product' : 'category';
+
+    // Sort descending so top seller is at the top
+    const sortedData = [...data].sort((a, b) => Number(b.value || 0) - Number(a.value || 0));
+
     const chart = root4.container.children.push(am5xy.XYChart.new(root4, {
-        panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+        panX: false,
+        panY: false,
+        wheelX: 'none',
+        wheelY: 'none',
+        paddingRight: 42
     }));
-    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root4, {
+
+    const yRenderer = am5xy.AxisRendererY.new(root4, {
+        inversed: true,
+        minGridDistance: 18,
+        cellStartLocation: 0.16,
+        cellEndLocation: 0.84
+    });
+    yRenderer.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500',
+        maxWidth: 115,
+        oversizedBehavior: 'truncate'
+    });
+    yRenderer.grid.template.set('visible', false);
+
+    const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root4, {
         categoryField: field,
-        renderer: am5xy.AxisRendererX.new(root4, { minGridDistance: 20 })
+        renderer: yRenderer
     }));
-    xAxis.get('renderer').labels.template.setAll({
-        rotation: -30, centerY: am5.p50, centerX: am5.p100, maxWidth: 100, oversizedBehavior: 'truncate'
+    yAxis.data.setAll(sortedData);
+
+    const xRenderer = am5xy.AxisRendererX.new(root4, {});
+    xRenderer.labels.template.setAll({
+        fill: am5.color(colors.secondary),
+        fontSize: 10
     });
-    xAxis.data.setAll(data);
-    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root4, {
-        min: 0, numberFormat: '#.#a', renderer: am5xy.AxisRendererY.new(root4, {})
+    xRenderer.grid.template.setAll({
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.15
+    });
+
+    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root4, {
+        min: 0,
+        extraMax: 0.12,
+        numberFormat: '#.#a',
+        renderer: xRenderer
     }));
+
+    const barColor = drilldownCategory ? colors.teal : colors.egypt;
+
     const series = chart.series.push(am5xy.ColumnSeries.new(root4, {
-        xAxis, yAxis, valueYField: 'value', categoryXField: field,
-        tooltip: am5.Tooltip.new(root4, { labelText: '{categoryX}: {valueY.formatNumber("#,###")}' })
+        xAxis,
+        yAxis,
+        valueXField: 'value',
+        categoryYField: field,
+        tooltip: am5.Tooltip.new(root4, {
+            labelText: drilldownCategory
+                ? '[bold]{categoryY}[/]: {valueX.formatNumber("#,###")}'
+                : '[bold]{categoryY}[/]: {valueX.formatNumber("#,###")}\n(Click to drill down)'
+        })
     }));
+
     series.columns.template.setAll({
-        fill: am5.color(colors.egypt),
+        fill: am5.color(barColor),
         strokeOpacity: 0,
-        cursorOverStyle: 'pointer',
-        tooltipText: '{categoryX}: {valueY.formatNumber("#,###")}'
+        cornerRadiusTR: 4,
+        cornerRadiusBR: 4,
+        cursorOverStyle: drilldownCategory ? 'default' : 'pointer'
     });
+
+    // Subtle hover highlight
+    series.columns.template.states.create('hover', {
+        fillOpacity: 0.85
+    });
+
+    // Direct compact value label at the end of each bar
+    series.bullets.push(() => am5.Bullet.new(root4, {
+        locationX: 1,
+        sprite: am5.Label.new(root4, {
+            text: "{valueX.formatNumber('#.#a')}",
+            fill: am5.color(colors.secondary),
+            fontSize: 10,
+            fontWeight: '600',
+            centerY: am5.p50,
+            centerX: am5.p0,
+            dx: 6,
+            populateText: true
+        })
+    }));
+
     series.columns.template.events.on('click', event => {
         if (!drilldownCategory && event.target.dataItem) {
             drilldownCategory = event.target.dataItem.dataContext.category;
             fetchChart4(getQueryString());
         }
     });
-    series.data.setAll(data);
+
+    series.data.setAll(sortedData);
     chart.appear(800, 100);
 }
 
@@ -417,49 +864,241 @@ function fetchChart5(qs) {
         .catch(error => showChartError('chartdiv5', error));
 }
 
+const CATEGORY_GROUPS = {
+    'Phones': ['Galaxy A', 'Galaxy M', 'Galaxy S', 'Galaxy Z'],
+    'Tablets': ['Galaxy Tab'],
+    'Wearables': ['Galaxy Watch', 'Galaxy Fit', 'Galaxy Ring'],
+    'Audio': ['Galaxy Buds'],
+    'Accessories': ['Accessories', 'Charger', 'Case', 'Cover', 'Cable', 'Adapter', 'Power Bank', 'S Pen', 'Tag'],
+    'Home and Display': ['Appliances', 'Monitor', 'Smart TV', 'OLED', 'QLED', 'Crystal UHD', 'Refrigerator', 'Washer', 'Dryer', 'Microwave', 'Vacuum', 'Air Conditioner', 'Odyssey', 'Smart Monitor']
+};
 
-
+function resolveProductCategory(item) {
+    if (item.category && CATEGORY_GROUPS[item.category]) {
+        return item.category;
+    }
+    const raw = `${item.category || ''} ${item.product || ''}`.toLowerCase();
+    for (const [groupName, keywords] of Object.entries(CATEGORY_GROUPS)) {
+        if (keywords.some(kw => raw.includes(kw.toLowerCase()))) {
+            return groupName;
+        }
+    }
+    return 'Accessories';
+}
 
 function updateChart5(data) {
     if (root5) root5.dispose();
     const container = document.getElementById('chartdiv5');
     container.innerHTML = '';
+
     if (!data || data.length === 0) {
         container.textContent = 'No portfolio data available for these filters.';
         return;
     }
+
     root5 = am5.Root.new('chartdiv5');
     root5.setThemes([am5themes_Animated.new(root5)]);
     const colors = getThemeColors();
+
     const chart = root5.container.children.push(am5xy.XYChart.new(root5, {
-        panX: true, panY: true, wheelX: 'zoomX', wheelY: 'zoomY'
+        panX: true,
+        panY: true,
+        wheelX: 'zoomX',
+        wheelY: 'zoomY',
+        layout: root5.verticalLayout
     }));
-    const maxRevenue = Math.max(...data.map(item => Number(item.revenue) || 0), 1);
+
+    const enrichedData = data.map(item => ({
+        ...item,
+        product: String(item.product || 'Unknown SKU'),
+        units: Number(item.units) || 0,
+        margin: Number(item.margin) || 0,
+        revenue: Number(item.revenue) || 0,
+        group: resolveProductCategory(item)
+    }));
+
+    const maxRevenue = Math.max(...enrichedData.map(d => d.revenue), 1);
+    const avgUnits = enrichedData.reduce((sum, d) => sum + d.units, 0) / enrichedData.length;
+    const avgMargin = enrichedData.reduce((sum, d) => sum + d.margin, 0) / enrichedData.length;
+
+    // X-Axis: Units Sold
+    const xRenderer = am5xy.AxisRendererX.new(root5, { minGridDistance: 55 });
+    xRenderer.labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 11 });
+    xRenderer.grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.14 });
+
     const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root5, {
-        min: 0, renderer: am5xy.AxisRendererX.new(root5, {})
+        min: 0,
+        extraMax: 0.08,
+        renderer: xRenderer
     }));
+
+    xAxis.children.push(am5.Label.new(root5, {
+        text: 'Units Sold (Bubble size = Revenue)',
+        x: am5.p50,
+        centerX: am5.p50,
+        fill: am5.color(colors.secondary),
+        fontSize: 11,
+        fontWeight: '600',
+        paddingTop: 6
+    }));
+
+    // Y-Axis: Profit Margin (%)
+    const yRenderer = am5xy.AxisRendererY.new(root5, {});
+    yRenderer.labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 11 });
+    yRenderer.grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.14 });
+
     const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root5, {
-        renderer: am5xy.AxisRendererY.new(root5, {})
+        min: 10,
+        extraMax: 0.1,
+        numberFormat: "#'%'",
+        renderer: yRenderer
     }));
-    const series = chart.series.push(am5xy.LineSeries.new(root5, {
-        xAxis, yAxis, valueXField: 'units', valueYField: 'margin',
-        tooltip: am5.Tooltip.new(root5, {
-            labelText: '{product}\nUnits: {units}\nMargin: {margin.formatNumber("#.0")}%\nRevenue: {revenue.formatNumber("#,###")}'
-        })
+
+    yAxis.children.unshift(am5.Label.new(root5, {
+        text: 'Profit Margin (%)',
+        rotation: -90,
+        y: am5.p50,
+        centerX: am5.p50,
+        fill: am5.color(colors.secondary),
+        fontSize: 11,
+        fontWeight: '600',
+        paddingBottom: 6
     }));
-    series.strokes.template.set('visible', false);
-    series.bullets.push((root, currentSeries, dataItem) => {
-        const revenue = Number(dataItem.dataContext.revenue) || 0;
-        return am5.Bullet.new(root, {
-            sprite: am5.Circle.new(root, {
-                radius: 6 + 14 * Math.sqrt(revenue / maxRevenue),
-                fill: am5.color(colors.egypt), fillOpacity: 0.65,
-                stroke: am5.color(colors.text), strokeWidth: 1
-            })
+
+    // Horizontal Avg Margin Line (label pinned neatly on left above line)
+    const marginRange = yAxis.createAxisRange(yAxis.makeDataItem({ value: avgMargin }));
+    marginRange.get('grid').setAll({
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.45,
+        strokeDasharray: [4, 4],
+        strokeWidth: 1.2
+    });
+    marginRange.get('label').setAll({
+        text: `Avg Margin ${avgMargin.toFixed(1)}%`,
+        fill: am5.color(colors.secondary),
+        fontSize: 10,
+        fontWeight: '600',
+        inside: true,
+        centerY: am5.p100,
+        centerX: am5.p0,
+        dx: 6,
+        dy: -2
+    });
+
+    // Vertical Avg Volume Line (label pinned at TOP so it never collides with X-axis numbers)
+    const volRange = xAxis.createAxisRange(xAxis.makeDataItem({ value: avgUnits }));
+    volRange.get('grid').setAll({
+        stroke: am5.color(colors.secondary),
+        strokeOpacity: 0.45,
+        strokeDasharray: [4, 4],
+        strokeWidth: 1.2
+    });
+    volRange.get('label').setAll({
+        text: `Avg Vol: ${Math.round(avgUnits)}`,
+        fill: am5.color(colors.secondary),
+        fontSize: 10,
+        fontWeight: '600',
+        inside: true,
+        location: 1,
+        centerY: am5.p0,
+        centerX: am5.p0,
+        dx: 6,
+        dy: 6
+    });
+
+    const categoryColorMap = {
+        'Phones': colors.egypt,
+        'Tablets': colors.teal,
+        'Wearables': colors.amber,
+        'Audio': colors.purple,
+        'Accessories': colors.good,
+        'Home and Display': '#E05A47'
+    };
+
+    const orderedGroups = Object.keys(CATEGORY_GROUPS).filter(g =>
+        enrichedData.some(d => d.group === g)
+    );
+
+    orderedGroups.forEach(groupName => {
+        const color = categoryColorMap[groupName] || colors.egypt;
+        const series = chart.series.push(am5xy.LineSeries.new(root5, {
+            name: groupName,
+            xAxis,
+            yAxis,
+            valueXField: 'units',
+            valueYField: 'margin',
+            fill: am5.color(color),
+            stroke: am5.color(color)
+        }));
+
+        series.strokes.template.set('visible', false);
+
+        series.bullets.push((root, currentSeries, dataItem) => {
+            const ctx = dataItem.dataContext;
+            const radius = 6 + 14 * Math.sqrt(ctx.revenue / maxRevenue);
+
+            const circle = am5.Circle.new(root, {
+                radius,
+                fill: am5.color(color),
+                fillOpacity: 0.72,
+                stroke: am5.color(state.theme === 'dark' ? '#171C2E' : '#FFFFFF'),
+                strokeWidth: 1.5,
+                cursorOverStyle: 'pointer',
+                tooltipText: '[bold]{product}[/] · {group}\nUnits Sold: {units.formatNumber("#,###")}\nProfit Margin: {margin.formatNumber("#.0")}%\nRevenue: {revenue.formatNumber("#,###")}'
+            });
+
+            circle.states.create('hover', {
+                fillOpacity: 1,
+                scale: 1.18,
+                strokeWidth: 2
+            });
+
+            return am5.Bullet.new(root, { sprite: circle });
+        });
+
+        series.data.setAll(enrichedData.filter(d => d.group === groupName));
+    });
+
+    // Interactive Legend: Click to toggle category, Hover to spotlight category bubbles
+    const legend = chart.children.push(am5.Legend.new(root5, {
+        centerX: am5.p50,
+        x: am5.p50,
+        marginTop: 10,
+        useDefaultMarker: true
+    }));
+
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11,
+        fontWeight: '500',
+        cursorOverStyle: 'pointer'
+    });
+
+    legend.itemContainers.template.setAll({
+        cursorOverStyle: 'pointer'
+    });
+
+    legend.itemContainers.template.events.on('pointerover', (ev) => {
+        const hoveredSeries = ev.dataItem?.dataContext;
+        chart.series.each(s => {
+            s.bulletsContainer.set('opacity', s === hoveredSeries ? 1 : 0.15);
         });
     });
-    series.data.setAll(data);
-    chart.set('cursor', am5xy.XYCursor.new(root5, {}));
+
+    legend.itemContainers.template.events.on('pointerout', () => {
+        chart.series.each(s => {
+            s.bulletsContainer.set('opacity', 1);
+        });
+    });
+
+    legend.itemContainers.template.events.on('click', (ev) => {
+        const series = ev.dataItem?.dataContext;
+        if (series) {
+            series.isHidden() ? series.show() : series.hide();
+        }
+    });
+
+    legend.data.setAll(chart.series.values);
     chart.appear(800, 100);
 }
 

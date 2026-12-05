@@ -3,7 +3,7 @@ import pandas as pd
 from sqlalchemy import create_engine, text
 
 db_url = 'sqlite:///enterprise.db'
-engine = create_engine(db_url, echo=True)
+engine = create_engine(db_url, echo=False)
 
 app = Flask(__name__)
 
