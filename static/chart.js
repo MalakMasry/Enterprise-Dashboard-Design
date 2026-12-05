@@ -120,6 +120,11 @@ function updateChart5(data) {
 let root6 = null;
 let root7 = null;
 let root8 = null;
+const chart8State = {
+    dimension: 'age',
+    metric: 'revenue',
+    focus: 'all'
+}; // added by beshoy for chart 8 state management
 
 // CHART 06
 // 1. Fetch data from Flask
@@ -527,12 +532,264 @@ function updateChart7(data) {
 }
 
 
-//chart 8
+// Chart 8 - Customer Segments
 function fetchChart8(qs) {
-    // TODO (Member 3): fetch(`/get-chart8?${qs}`) -> updateChart8(data)
+    const params = new URLSearchParams(qs);
+    params.set('dimension', chart8State.dimension);
+    params.set('metric', chart8State.metric);
+
+    fetch(`/get-chart8?${params.toString()}`)
+        .then(response => {
+            if (!response.ok) {
+                throw new Error(`Server error: ${response.status}`);
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.error) {
+                throw new Error(data.error);
+            }
+            updateChart8(data);
+        })
+        .catch(error => {
+            console.error('Chart 8 Error:', error);
+
+            const container = document.getElementById('chartdiv8');
+            if (root8) {
+                root8.dispose();
+                root8 = null;
+            }
+
+            container.innerHTML =
+                `<p style="padding:20px;color:red;">
+                    Unable to load customer segment data: ${error.message}
+                </p>`;
+        });
 }
+
 function updateChart8(data) {
-    // TODO (Member 3): Dispose root8 if exists, render Stacked Segments Bar Chart in "chartdiv8"
+    if (root8) {
+        root8.dispose();
+        root8 = null;
+    }
+
+    const container = document.getElementById('chartdiv8');
+    container.innerHTML = '';
+
+    if (!data || data.length === 0) {
+        container.innerHTML =
+            '<p style="padding:20px;">No customer segment data available for these filters.</p>';
+        return;
+    }
+
+    root8 = am5.Root.new('chartdiv8');
+    root8.setThemes([
+        am5themes_Animated.new(root8)
+    ]);
+
+    const colors = getThemeColors();
+    const chart = root8.container.children.push(
+        am5xy.XYChart.new(root8, {
+            panX: false,
+            panY: false,
+            wheelX: 'none',
+            wheelY: 'none',
+            layout: root8.verticalLayout
+        })
+    );
+
+    const legend = chart.children.push(
+        am5.Legend.new(root8, {
+            centerX: am5.percent(50),
+            x: am5.percent(50),
+            layout: root8.horizontalLayout
+        })
+    );
+    legend.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11
+    });
+
+    const expectedBreakdowns = chart8State.dimension === 'age'
+        ? ['18-24', '25-34', '35-44', '45-54', '55+']
+        : ['Android', 'iOS', 'Other'];
+    const breakdownsInData = Array.from(
+        new Set(data.map(item => item.breakdown))
+    );
+    const breakdowns = expectedBreakdowns.filter(
+        value => breakdownsInData.includes(value)
+    );
+    breakdownsInData.forEach(value => {
+        if (!breakdowns.includes(value)) {
+            breakdowns.push(value);
+        }
+    });
+
+    const segmentOrder = chart8State.focus === 'all'
+        ? ['Regular', 'Premium', 'Business']
+        : [chart8State.focus];
+    const segmentValues = Array.from(
+        new Set(data.map(item => item.customer_segment))
+    );
+    if (chart8State.focus === 'all') {
+        segmentValues.forEach(value => {
+            if (!segmentOrder.includes(value)) {
+                segmentOrder.push(value);
+            }
+        });
+    }
+
+    const valuesBySegment = {};
+    const totalsBySegment = {};
+    segmentOrder.forEach(segment => {
+        valuesBySegment[segment] = {};
+        totalsBySegment[segment] = 0;
+    });
+
+    data.forEach(item => {
+        const segment = item.customer_segment;
+        const value = Number(item.value) || 0;
+        if (!valuesBySegment[segment]) {
+            valuesBySegment[segment] = {};
+            totalsBySegment[segment] = 0;
+        }
+        valuesBySegment[segment][item.breakdown] = value;
+        totalsBySegment[segment] += value;
+    });
+
+    function formatTotal(value) {
+        if (chart8State.metric === 'customers') {
+            return Math.round(value).toLocaleString('en-US');
+        }
+
+        return new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: state.currency,
+            notation: 'compact',
+            maximumFractionDigits: 1
+        }).format(value);
+    }
+
+    const yRenderer = am5xy.AxisRendererY.new(root8, {
+        inversed: true,
+        minGridDistance: 30
+    });
+    yRenderer.labels.template.setAll({
+        fill: am5.color(colors.text),
+        fontSize: 11
+    });
+    yRenderer.grid.template.set('visible', false);
+
+    const yAxis = chart.yAxes.push(
+        am5xy.CategoryAxis.new(root8, {
+            categoryField: 'customer_segment',
+            renderer: yRenderer
+        })
+    );
+    yAxis.data.setAll(
+        segmentOrder.map(segment => ({ customer_segment: segment }))
+    );
+
+    const xRenderer = am5xy.AxisRendererX.new(root8, {});
+    xRenderer.labels.template.setAll({
+        fill: am5.color(colors.secondary),
+        fontSize: 11
+    });
+    const numberFormat = chart8State.metric === 'customers'
+        ? '#,###'
+        : state.currency === 'EGP'
+            ? 'EGP #,###.0a'
+            : '$#,###.0a';
+    const xAxis = chart.xAxes.push(
+        am5xy.ValueAxis.new(root8, {
+            min: 0,
+            extraMax: 0.2,
+            numberFormat: numberFormat,
+            renderer: xRenderer
+        })
+    );
+
+    const metricTitle = chart8State.metric === 'customers'
+        ? 'Customer count'
+        : `Revenue (${state.currency})`;
+    const axisTitle = chart8State.focus !== 'all'
+        ? `${metricTitle} - ${chart8State.focus} focus`
+        : metricTitle;
+    xAxis.children.push(
+        am5.Label.new(root8, {
+            text: axisTitle,
+            x: am5.percent(50),
+            centerX: am5.percent(50),
+            fill: am5.color(colors.secondary),
+            fontSize: 11,
+            paddingTop: 6
+        })
+    );
+
+    const breakdownColors = {
+        '18-24': 0x355C8A,
+        '25-34': 0x1F8A83,
+        '35-44': 0xD99A2B,
+        '45-54': 0x795A9E,
+        '55+': 0xC65F59,
+        Android: 0x1F8A83,
+        iOS: 0x355C8A,
+        Other: 0x82909A
+    };
+
+    breakdowns.forEach((breakdown, index) => {
+        const series = chart.series.push(
+            am5xy.ColumnSeries.new(root8, {
+                name: breakdown,
+                xAxis: xAxis,
+                yAxis: yAxis,
+                valueXField: 'value',
+                categoryYField: 'customer_segment',
+                stacked: true
+            })
+        );
+
+        const seriesData = segmentOrder.map(segment => ({
+            customer_segment: segment,
+            value: valuesBySegment[segment][breakdown] || 0,
+            total_label: formatTotal(totalsBySegment[segment] || 0)
+        }));
+
+        series.columns.template.setAll({
+            height: am5.percent(60),
+            fill: am5.color(breakdownColors[breakdown] || 0x64748B),
+            stroke: am5.color(0xffffff),
+            strokeWidth: 1,
+            tooltipText: chart8State.metric === 'customers'
+                ? `${breakdown}: {valueX.formatNumber("#,###")}`
+                : `${breakdown}: {valueX.formatNumber("#,###.00")} ${state.currency}`
+        });
+
+        series.data.setAll(seriesData);
+
+        if (index === breakdowns.length - 1) {
+            series.bullets.push(() =>
+                am5.Bullet.new(root8, {
+                    locationX: 1,
+                    sprite: am5.Label.new(root8, {
+                        text: '{total_label}',
+                        populateText: true,
+                        centerY: am5.p50,
+                        centerX: am5.p0,
+                        dx: 8,
+                        fill: am5.color(colors.text),
+                        fontSize: 11,
+                        fontWeight: '600'
+                    })
+                })
+            );
+        }
+
+        series.appear(800);
+    });
+
+    legend.data.setAll(chart.series.values);
+    chart.appear(800, 100);
 }
 
 
@@ -599,4 +856,32 @@ if (yearFilter) {
 
     // Initial Load
     refreshDashboard();
+});
+
+// Chart 8 controls only refresh Chart 8 and do not trigger shared dashboard filters.
+document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.chart8-toggle button').forEach(button => {
+        button.addEventListener('click', function () {
+            const group = this.parentElement;
+            group.querySelectorAll('button').forEach(groupButton => {
+                groupButton.classList.remove('active');
+                groupButton.setAttribute('aria-pressed', 'false');
+            });
+
+            this.classList.add('active');
+            this.setAttribute('aria-pressed', 'true');
+
+            if (this.dataset.dimension) {
+                chart8State.dimension = this.dataset.dimension;
+            }
+            if (this.dataset.metric) {
+                chart8State.metric = this.dataset.metric;
+            }
+            if (this.dataset.focus) {
+                chart8State.focus = this.dataset.focus;
+            }
+
+            fetchChart8(getQueryString());
+        });
+    });
 });

@@ -306,11 +306,124 @@ def get_chart7():
         return jsonify({'error': 'Could not load returns data'}), 500
 
 
-#Chart 8
+# Chart 8 - Customer Segments
 @app.route('/get-chart8')
 def get_chart8():
-    # TODO (Member 3): Query customer segments by age group / previous device -> return records JSON
-    return jsonify([])
+    # 1. Read and validate global filters and Chart 8 controls
+    scope = request.args.get('scope', 'egypt').strip().lower()
+    currency = request.args.get('currency', 'USD').strip().upper()
+    year = request.args.get('year', 'all').strip().lower()
+    categories = request.args.getlist('category')
+    dimension = request.args.get('dimension', 'age').strip().lower()
+    metric = request.args.get('metric', 'revenue').strip().lower()
+
+    if year in ['', 'all', 'all years']:
+        year = 'all'
+
+    if scope not in ['egypt', 'global']:
+        return jsonify({'error': 'Invalid scope'}), 400
+
+    if currency not in ['USD', 'EGP']:
+        return jsonify({'error': 'Invalid currency'}), 400
+
+    if year != 'all' and not year.isdigit():
+        return jsonify({'error': 'Invalid year'}), 400
+
+    if dimension not in ['age', 'device']:
+        return jsonify({'error': 'Invalid customer dimension'}), 400
+
+    if metric not in ['revenue', 'customers']:
+        return jsonify({'error': 'Invalid chart metric'}), 400
+
+    # 2. Map shared category names to the product categories in the database
+    category_mapping = {
+        'Phones': ['Galaxy A', 'Galaxy M', 'Galaxy S', 'Galaxy Z'],
+        'Tablets': ['Galaxy Tab'],
+        'Wearables': ['Galaxy Watch'],
+        'Audio': ['Galaxy Buds'],
+        'Accessories': ['Accessories']
+    }
+
+    conditions = []
+    params = {}
+
+    if scope == 'egypt':
+        conditions.append('l.country = :country')
+    else:
+        conditions.append('l.country != :country')
+    params['country'] = 'Egypt'
+
+    if year != 'all':
+        conditions.append('s.year = :year')
+        params['year'] = int(year)
+
+    if categories:
+        actual_categories = []
+        for category in categories:
+            actual_categories.extend(category_mapping.get(category, []))
+
+        if not actual_categories:
+            return jsonify([])
+
+        category_placeholders = []
+        for i, category in enumerate(actual_categories):
+            key = f'category_{i}'
+            category_placeholders.append(f':{key}')
+            params[key] = category
+
+        conditions.append(
+            f"p.category IN ({', '.join(category_placeholders)})"
+        )
+
+    dimension_column = (
+        'c.customer_age_group'
+        if dimension == 'age'
+        else 'c.previous_device_os'
+    )
+    revenue_column = 'revenue_egp' if currency == 'EGP' else 'revenue_usd'
+    metric_expression = (
+        f'SUM(s.{revenue_column})'
+        if metric == 'revenue'
+        else 'COUNT(DISTINCT s.customer_id)'
+    )
+
+    where_clause = ' AND '.join(conditions)
+
+    # 3. Aggregate revenue or unique customers by segment and dimension
+    query = f"""
+        SELECT
+            c.customer_segment,
+            {dimension_column} AS breakdown,
+            {metric_expression} AS value
+        FROM Sales s
+        JOIN Customers c
+            ON s.customer_id = c.customer_id
+        JOIN Locations l
+            ON s.location_id = l.location_id
+        JOIN Products p
+            ON s.product_id = p.product_id
+        WHERE {where_clause}
+          AND c.customer_segment IS NOT NULL
+          AND TRIM(c.customer_segment) != ''
+          AND {dimension_column} IS NOT NULL
+          AND TRIM({dimension_column}) != ''
+        GROUP BY c.customer_segment, {dimension_column}
+        ORDER BY c.customer_segment, breakdown
+    """
+
+    try:
+        from sqlalchemy import text
+
+        df = pd.read_sql_query(
+            text(query),
+            engine,
+            params=params
+        )
+        return jsonify(df.to_dict(orient='records'))
+
+    except Exception:
+        app.logger.exception("Chart 8 query failed")
+        return jsonify({'error': 'Could not load customer segment data'}), 500
 
 
 # =========================================================
