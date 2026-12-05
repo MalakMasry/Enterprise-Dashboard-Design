@@ -335,7 +335,9 @@ function fetchChart2(qs) {
 function updateChart2(data) {
     if (root2) root2.dispose();
     const container = document.getElementById('chartdiv2');
+    const legend = document.getElementById('chartdiv2-legend');
     container.innerHTML = '';
+    legend.hidden = true;
 
     if (!data || data.length === 0) {
         container.textContent = 'No branch target data available.';
@@ -362,6 +364,7 @@ function updateChart2(data) {
     });
 
     const hasTargets = normalizedData.some(item => item.target !== null);
+    legend.hidden = !hasTargets;
 
     // Update subtitle dynamically based on whether targets exist
     const subEl = container.closest('.card')?.querySelector('.subtitle');
@@ -501,17 +504,6 @@ function updateChart2(data) {
         }));
 
         markers.data.setAll(sortedData.filter(item => item.target !== null));
-
-        const legend = chart.children.push(am5.Legend.new(root2, {
-            centerX: am5.p50,
-            x: am5.p50,
-            marginTop: 6
-        }));
-        legend.labels.template.setAll({
-            fill: am5.color(colors.text),
-            fontSize: 10
-        });
-        legend.data.setAll([bars, markers]);
     }
 
     chart.appear(800, 100);

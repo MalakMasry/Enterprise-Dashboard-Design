@@ -356,6 +356,59 @@ body {
     height: 310px;
 }
 
+#chartdiv2 {
+    height: 272px;
+}
+
+.revenue-target-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px 12px;
+    margin-top: 2px;
+}
+
+.revenue-target-legend[hidden] {
+    display: none;
+}
+
+.revenue-target-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--text-primary);
+    font-size: 0.62rem;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+
+.revenue-target-swatch {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 9px;
+    border-radius: 2px;
+}
+
+.revenue-target-swatch.status-good {
+    background-color: var(--status-good);
+}
+
+.revenue-target-swatch.status-warning {
+    background-color: var(--status-warning);
+}
+
+.revenue-target-swatch.status-bad {
+    background-color: var(--status-bad);
+}
+
+.revenue-target-marker {
+    width: 2px;
+    height: 12px;
+    flex: 0 0 2px;
+    margin: 0 3px;
+    background-color: var(--text-primary);
+}
+
 .chart-tall {
     height: 340px;
 }
