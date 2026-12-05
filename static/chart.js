@@ -5,8 +5,11 @@ const state = {
     scope: 'egypt',
     currency: 'USD',
     year: 'all',
-    categories: ['Phones', 'Tablets', 'Wearables', 'Audio', 'Accessories'],
-    theme: 'light'
+    categories: ['Phones', 'Tablets', 'Wearables', 'Audio', 'Accessories', 'Home and Display'],
+    theme: 'light',
+    chart1View: 'smooth',
+    chart3Metric: 'revenue',
+    chart7Metric: 'count'
 };
 
 // Reads active CSS variables so amCharts colors match Light/Dark mode
@@ -64,24 +67,177 @@ let root1 = null;
 let root2 = null;
 
 function fetchKPIs(qs) {
-    // TODO (Member 1): fetch(`/get-kpis?${qs}`) -> updateKPIs(data)
+    fetch(`/get-kpis?${qs}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateKPIs)
+        .catch(error => console.error('KPI fetch failed:', error));
 }
 function updateKPIs(data) {
-    // TODO (Member 1): Populate #kpi-revenue, #kpi-margin, #kpi-target, #kpi-return
+    const symbol = state.currency === 'EGP' ? 'EGP ' : '$';
+    const revenue = data.revenue;
+    document.getElementById('kpi-revenue-title').textContent = revenue.label.toUpperCase();
+    document.getElementById('kpi-revenue').textContent =
+        revenue.value === null ? '—' : `${symbol}${(revenue.value / 1e6).toFixed(1)}M`;
+    setDelta('kpi-revenue-delta', revenue.change, '% vs previous year', false);
+    document.getElementById('kpi-margin').textContent =
+        data.margin.value === null ? '—' : `${data.margin.value.toFixed(1)}%`;
+    setDelta('kpi-margin-delta', data.margin.change, ' pts vs previous year', false);
+    document.getElementById('kpi-target').textContent =
+        data.target.value === null ? '—' : `${data.target.value.toFixed(0)}%`;
+    const targetDelta = document.getElementById('kpi-target-delta');
+    targetDelta.textContent = data.target.gap === null
+        ? 'No targets yet'
+        : `${Math.abs(data.target.gap).toFixed(1)} pts ${data.target.gap >= 0 ? 'above' : 'below'} target`;
+    targetDelta.className = 'kpi-delta ' +
+        (data.target.gap === null ? '' : data.target.gap >= 0 ? 'positive' : 'warning');
+    document.getElementById('kpi-return').textContent =
+        data.returns.value === null ? '—' : `${data.returns.value.toFixed(1)}%`;
+    setDelta('kpi-return-delta', data.returns.change, ' pts vs previous year', true);
+}
+
+function setDelta(elementId, change, suffix, lowerIsBetter) {
+    const element = document.getElementById(elementId);
+    if (change === null) {
+        element.textContent = '';
+        element.className = 'kpi-delta';
+        return;
+    }
+    element.textContent =
+        `${change >= 0 ? '▲ ' : '▼ '}${Math.abs(change)}${suffix}`;
+    const positive = lowerIsBetter ? change <= 0 : change >= 0;
+    element.className = `kpi-delta ${positive ? 'positive' : 'negative'}`;
 }
 
 function fetchChart1(qs) {
-    // TODO (Member 1): fetch(`/get-chart1?${qs}`) -> updateChart1(data)
+    fetch(`/get-chart1?${qs}&view=${state.chart1View}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateChart1)
+        .catch(error => showChartError('chartdiv1', error));
 }
 function updateChart1(data) {
-    // TODO (Member 1): Dispose root1 if exists, render Line Chart in "chartdiv1"
+    if (root1) root1.dispose();
+    const container = document.getElementById('chartdiv1');
+    container.innerHTML = '';
+    if (!data.series || data.series.length === 0) {
+        container.textContent = 'No revenue data available for these filters.';
+        return;
+    }
+    const colors = getThemeColors();
+    root1 = am5.Root.new('chartdiv1');
+    root1.setThemes([am5themes_Animated.new(root1)]);
+    const chart = root1.container.children.push(am5xy.XYChart.new(root1, {
+        panX: false, panY: false, wheelX: 'none', wheelY: 'none',
+        layout: root1.verticalLayout
+    }));
+    const xAxis = chart.xAxes.push(am5xy.DateAxis.new(root1, {
+        baseInterval: { timeUnit: 'month', count: 1 },
+        renderer: am5xy.AxisRendererX.new(root1, { minGridDistance: 60 })
+    }));
+    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root1, {
+        numberFormat: state.chart1View === 'indexed' ? '#' : '#.#a',
+        renderer: am5xy.AxisRendererY.new(root1, {})
+    }));
+    [xAxis, yAxis].forEach(axis => {
+        axis.get('renderer').labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 11 });
+        axis.get('renderer').grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.2 });
+    });
+    const rows = data.rows.map(row => ({ ...row, date: new Date(row.date).getTime() }));
+    const palette = [colors.egypt, colors.teal, colors.amber, colors.purple, colors.global, colors.good];
+    data.series.forEach((name, index) => {
+        const color = name.startsWith('Global') ? colors.global : palette[index % palette.length];
+        const series = chart.series.push(am5xy.LineSeries.new(root1, {
+            name, xAxis, yAxis, valueYField: name, valueXField: 'date',
+            stroke: am5.color(color),
+            tooltip: am5.Tooltip.new(root1, { labelText: "{name}: {valueY.formatNumber('#,###')}" })
+        }));
+        series.strokes.template.setAll({ strokeWidth: 2.5 });
+        series.data.setAll(rows);
+    });
+    const legend = chart.children.push(am5.Legend.new(root1, { centerX: am5.p50, x: am5.p50 }));
+    legend.labels.template.setAll({ fill: am5.color(colors.text), fontSize: 11 });
+    legend.data.setAll(chart.series.values);
+    chart.appear(800, 100);
 }
 
 function fetchChart2(qs) {
-    // TODO (Member 1): fetch(`/get-chart2?${qs}`) -> updateChart2(data)
+    fetch(`/get-chart2?${qs}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateChart2)
+        .catch(error => showChartError('chartdiv2', error));
 }
 function updateChart2(data) {
-    // TODO (Member 1): Dispose root2 if exists, render Bullet Target Bar Chart in "chartdiv2"
+    if (root2) root2.dispose();
+    const container = document.getElementById('chartdiv2');
+    container.innerHTML = '';
+    if (!data || data.length === 0) {
+        container.textContent = 'No branch target data available.';
+        return;
+    }
+    const colors = getThemeColors();
+    root2 = am5.Root.new('chartdiv2');
+    root2.setThemes([am5themes_Animated.new(root2)]);
+    const chart = root2.container.children.push(am5xy.XYChart.new(root2, {
+        panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+    }));
+    const yAxis = chart.yAxes.push(am5xy.CategoryAxis.new(root2, {
+        categoryField: 'branch',
+        renderer: am5xy.AxisRendererY.new(root2, {
+            minGridDistance: 20,
+            cellStartLocation: 0.15,
+            cellEndLocation: 0.85
+        })
+    }));
+    yAxis.data.setAll(data);
+    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root2, {
+        min: 0, numberFormat: '#.#a',
+        renderer: am5xy.AxisRendererX.new(root2, {})
+    }));
+    [xAxis, yAxis].forEach(axis => {
+        axis.get('renderer').labels.template.setAll({ fill: am5.color(colors.secondary), fontSize: 10 });
+        axis.get('renderer').grid.template.setAll({ stroke: am5.color(colors.secondary), strokeOpacity: 0.2 });
+    });
+    const bars = chart.series.push(am5xy.ColumnSeries.new(root2, {
+        name: 'Revenue', xAxis, yAxis, valueXField: 'revenue', categoryYField: 'branch',
+        tooltip: am5.Tooltip.new(root2, {
+            labelText: "{categoryY}\nRevenue: {valueX.formatNumber('#,###')}\nTarget: {target.formatNumber('#,###')}\nAchievement: {achievement}%"
+        })
+    }));
+    bars.columns.template.setAll({
+        cornerRadiusTR: 3, cornerRadiusBR: 3,
+        fill: am5.color(colors.egypt)
+    });
+    bars.columns.template.adapters.add('fill', (fill, target) => {
+        const achievement = target.dataItem && target.dataItem.dataContext.achievement;
+        if (achievement === null || achievement === undefined) return fill;
+        return am5.color(achievement >= 100 ? colors.good : achievement >= 90 ? colors.warning : colors.bad);
+    });
+    bars.data.setAll(data);
+    const markers = chart.series.push(am5xy.LineSeries.new(root2, {
+        name: 'Target', xAxis, yAxis, valueXField: 'target', categoryYField: 'branch', strokeOpacity: 0
+    }));
+    markers.bullets.push(() => am5.Bullet.new(root2, {
+        locationY: 0.5,
+        sprite: am5.Rectangle.new(root2, {
+            width: 3, height: 22, centerX: am5.p50, centerY: am5.p50,
+            fill: am5.color(colors.text)
+        })
+    }));
+    markers.data.setAll(data.filter(item => item.target !== null));
+    chart.appear(800, 100);
+}
+
+function showChartError(containerId, error) {
+    const container = document.getElementById(containerId);
+    if (container) container.textContent = `Unable to load chart data: ${error.message}`;
 }
 
 
@@ -91,26 +247,179 @@ function updateChart2(data) {
 let root3 = null;
 let root4 = null;
 let root5 = null;
+let drilldownCategory = null;
 
 function fetchChart3(qs) {
-    // TODO (Member 2): fetch(`/get-chart3?${qs}`) -> updateChart3(data)
+    fetch(`/get-chart3?${qs}&metric=${state.chart3Metric}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateChart3)
+        .catch(error => showChartError('chartdiv3', error));
 }
 function updateChart3(data) {
-    // TODO (Member 2): Dispose root3 if exists, render Clustered Column Chart in "chartdiv3"
+    if (root3) root3.dispose();
+    const container = document.getElementById('chartdiv3');
+    container.innerHTML = '';
+    if (!data || data.length === 0) {
+        container.textContent = 'No channel data available for these filters.';
+        return;
+    }
+    root3 = am5.Root.new('chartdiv3');
+    root3.setThemes([am5themes_Animated.new(root3)]);
+    const colors = getThemeColors();
+    const chart = root3.container.children.push(am5xy.XYChart.new(root3, {
+        layout: root3.verticalLayout, panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+    }));
+    const branches = [...new Set(data.map(item => String(item.branch).replace('Samsung Store - ', '')))];
+    const channels = [...new Set(data.map(item => item.channel))];
+    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root3, {
+        categoryField: 'branch',
+        renderer: am5xy.AxisRendererX.new(root3, { minGridDistance: 35 })
+    }));
+    xAxis.data.setAll(branches.map(branch => ({ branch })));
+    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root3, {
+        min: 0, numberFormat: state.chart3Metric === 'units' ? '#,###' : '#.#a',
+        renderer: am5xy.AxisRendererY.new(root3, {})
+    }));
+    channels.forEach((channel, index) => {
+        const series = chart.series.push(am5xy.ColumnSeries.new(root3, {
+            name: channel, xAxis, yAxis, valueYField: 'value', categoryXField: 'branch',
+            clustered: true,
+            tooltip: am5.Tooltip.new(root3, { labelText: '{name}: {valueY.formatNumber("#,###")}' })
+        }));
+        series.columns.template.setAll({
+            fill: am5.color([colors.egypt, colors.teal, colors.amber, colors.purple][index % 4]),
+            strokeOpacity: 0
+        });
+        series.data.setAll(branches.map(branch => {
+            const item = data.find(record =>
+                String(record.branch).replace('Samsung Store - ', '') === branch && record.channel === channel
+            );
+            return { branch, value: item ? Number(item.value) : 0 };
+        }));
+    });
+    const legend = chart.children.unshift(am5.Legend.new(root3, {
+        centerX: am5.p50, x: am5.p50, layout: root3.horizontalLayout
+    }));
+    legend.labels.template.setAll({ fill: am5.color(colors.text), fontSize: 10 });
+    legend.data.setAll(chart.series.values);
+    chart.appear(800, 100);
 }
 
 function fetchChart4(qs) {
-    // TODO (Member 2): fetch(`/get-chart4?${qs}`) -> updateChart4(data)
+    const drilldown = drilldownCategory
+        ? `&drilldown=${encodeURIComponent(drilldownCategory)}`
+        : '';
+    fetch(`/get-chart4?${qs}${drilldown}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateChart4)
+        .catch(error => showChartError('chartdiv4', error));
 }
 function updateChart4(data) {
-    // TODO (Member 2): Dispose root4 if exists, render Drill-down Column Chart in "chartdiv4"
+    if (root4) root4.dispose();
+    const container = document.getElementById('chartdiv4');
+    container.innerHTML = '';
+    const resetButton = document.getElementById('reset-chart4');
+    resetButton.style.display = drilldownCategory ? '' : 'none';
+    resetButton.onclick = () => {
+        drilldownCategory = null;
+        fetchChart4(getQueryString());
+    };
+    if (!data || data.length === 0) {
+        container.textContent = 'No product category data available for these filters.';
+        return;
+    }
+    root4 = am5.Root.new('chartdiv4');
+    root4.setThemes([am5themes_Animated.new(root4)]);
+    root4.numberFormatter.set('numberFormat', state.currency === 'EGP' ? "#,### 'EGP'" : '$#,###');
+    const colors = getThemeColors();
+    const field = drilldownCategory ? 'product' : 'category';
+    const chart = root4.container.children.push(am5xy.XYChart.new(root4, {
+        panX: false, panY: false, wheelX: 'none', wheelY: 'none'
+    }));
+    const xAxis = chart.xAxes.push(am5xy.CategoryAxis.new(root4, {
+        categoryField: field,
+        renderer: am5xy.AxisRendererX.new(root4, { minGridDistance: 20 })
+    }));
+    xAxis.get('renderer').labels.template.setAll({
+        rotation: -30, centerY: am5.p50, centerX: am5.p100, maxWidth: 100, oversizedBehavior: 'truncate'
+    });
+    xAxis.data.setAll(data);
+    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root4, {
+        min: 0, numberFormat: '#.#a', renderer: am5xy.AxisRendererY.new(root4, {})
+    }));
+    const series = chart.series.push(am5xy.ColumnSeries.new(root4, {
+        xAxis, yAxis, valueYField: 'value', categoryXField: field,
+        tooltip: am5.Tooltip.new(root4, { labelText: '{categoryX}: {valueY.formatNumber("#,###")}' })
+    }));
+    series.columns.template.setAll({
+        fill: am5.color(colors.egypt), strokeOpacity: 0, cursorOverStyle: 'pointer'
+    });
+    series.columns.template.events.on('click', event => {
+        if (!drilldownCategory && event.target.dataItem) {
+            drilldownCategory = event.target.dataItem.dataContext.category;
+            fetchChart4(getQueryString());
+        }
+    });
+    series.data.setAll(data);
+    chart.appear(800, 100);
 }
 
 function fetchChart5(qs) {
-    // TODO (Member 2): fetch(`/get-chart5?${qs}`) -> updateChart5(data)
+    fetch(`/get-chart5?${qs}`)
+        .then(response => {
+            if (!response.ok) throw new Error(`Server error: ${response.status}`);
+            return response.json();
+        })
+        .then(updateChart5)
+        .catch(error => showChartError('chartdiv5', error));
 }
 function updateChart5(data) {
-    // TODO (Member 2): Dispose root5 if exists, render Quadrant Bubble Scatter in "chartdiv5"
+    if (root5) root5.dispose();
+    const container = document.getElementById('chartdiv5');
+    container.innerHTML = '';
+    if (!data || data.length === 0) {
+        container.textContent = 'No portfolio data available for these filters.';
+        return;
+    }
+    root5 = am5.Root.new('chartdiv5');
+    root5.setThemes([am5themes_Animated.new(root5)]);
+    const colors = getThemeColors();
+    const chart = root5.container.children.push(am5xy.XYChart.new(root5, {
+        panX: true, panY: true, wheelX: 'zoomX', wheelY: 'zoomY'
+    }));
+    const maxRevenue = Math.max(...data.map(item => Number(item.revenue) || 0), 1);
+    const xAxis = chart.xAxes.push(am5xy.ValueAxis.new(root5, {
+        min: 0, renderer: am5xy.AxisRendererX.new(root5, {})
+    }));
+    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root5, {
+        renderer: am5xy.AxisRendererY.new(root5, {})
+    }));
+    const series = chart.series.push(am5xy.LineSeries.new(root5, {
+        xAxis, yAxis, valueXField: 'units', valueYField: 'margin',
+        tooltip: am5.Tooltip.new(root5, {
+            labelText: '{product}\nUnits: {units}\nMargin: {margin.formatNumber("#.0")}%\nRevenue: {revenue.formatNumber("#,###")}'
+        })
+    }));
+    series.strokes.template.set('visible', false);
+    series.bullets.push((root, currentSeries, dataItem) => {
+        const revenue = Number(dataItem.dataContext.revenue) || 0;
+        return am5.Bullet.new(root, {
+            sprite: am5.Circle.new(root, {
+                radius: 6 + 14 * Math.sqrt(revenue / maxRevenue),
+                fill: am5.color(colors.egypt), fillOpacity: 0.65,
+                stroke: am5.color(colors.text), strokeWidth: 1
+            })
+        });
+    });
+    series.data.setAll(data);
+    chart.set('cursor', am5xy.XYCursor.new(root5, {}));
+    chart.appear(800, 100);
 }
 
 
@@ -401,7 +710,7 @@ function updateChart6(data) {
 // Chart 7
 // 1. Fetch data from Flask
 function fetchChart7(qs) {
-    fetch(`/get-chart7?${qs}`)
+    fetch(`/get-chart7?${qs}&metric=${state.chart7Metric}`)
         .then(response => {
             if (!response.ok) {
                 throw new Error(`Server error: ${response.status}`);
@@ -483,6 +792,7 @@ function updateChart7(data) {
     statuses.forEach(status => {
 
         const count = summary[status.name] || 0;
+        const amount = summary[`${status.name}_value`] || 0;
 
         const percentage = total > 0
             ? (count / total * 100).toFixed(1)
@@ -497,8 +807,14 @@ function updateChart7(data) {
 
         const value = document.createElement('strong');
         value.className = 'chart7-summary-value';
-        value.textContent =
-            `${count.toLocaleString()} (${percentage}%)`;
+        value.textContent = state.chart7Metric === 'value'
+            ? new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: state.currency,
+                notation: 'compact',
+                maximumFractionDigits: 1
+            }).format(amount)
+            : `${count.toLocaleString()} (${percentage}%)`;
 
         const dot = document.createElement('span');
         dot.className = 'chart7-summary-dot';
@@ -569,6 +885,7 @@ function updateChart7(data) {
         am5xy.ValueAxis.new(root7, {
             min: 0,
             extraMax: 0.05,
+            numberFormat: state.chart7Metric === 'value' ? '#.#a' : '#,###',
             renderer: xRenderer
         })
     );
@@ -604,8 +921,10 @@ function updateChart7(data) {
     }
 
     // Returned and Exchanged are stacked together
-    createSeries('Returned', 'returned_count', '#D64545');
-    createSeries('Exchanged', 'exchanged_count', '#F2A541');
+    const returnedField = state.chart7Metric === 'value' ? 'returned_value' : 'returned_count';
+    const exchangedField = state.chart7Metric === 'value' ? 'exchanged_value' : 'exchanged_count';
+    createSeries('Returned', returnedField, '#D64545');
+    createSeries('Exchanged', exchangedField, '#F2A541');
 
     // 8. Legend
     const legend = chart.children.push(
@@ -940,44 +1259,20 @@ if (yearFilter) {
         });
     });
 
-    // Card-level Pill Toggles (Charts 1, 3, 7, 8)
+    // Card-level controls
     document.querySelectorAll('.pill-toggle button').forEach(btn => {
         btn.addEventListener('click', function () {
             const group = this.parentElement;
             group.querySelectorAll('button').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
+            if (group.id === 'toggle-chart1') state.chart1View = this.dataset.val;
+            if (group.id === 'toggle-chart3') state.chart3Metric = this.dataset.val;
+            if (group.id === 'toggle-chart7') state.chart7Metric = this.dataset.val;
+            if (group.id === 'toggle-chart8') chart8State.dimension = this.dataset.val;
             refreshDashboard();
         });
     });
 
     // Initial Load
     refreshDashboard();
-});
-
-// Chart 8 controls only refresh Chart 8 and do not trigger shared dashboard filters.
-document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.chart8-toggle button').forEach(button => {
-        button.addEventListener('click', function () {
-            const group = this.parentElement;
-            group.querySelectorAll('button').forEach(groupButton => {
-                groupButton.classList.remove('active');
-                groupButton.setAttribute('aria-pressed', 'false');
-            });
-
-            this.classList.add('active');
-            this.setAttribute('aria-pressed', 'true');
-
-            if (this.dataset.dimension) {
-                chart8State.dimension = this.dataset.dimension;
-            }
-            if (this.dataset.metric) {
-                chart8State.metric = this.dataset.metric;
-            }
-            if (this.dataset.focus) {
-                chart8State.focus = this.dataset.focus;
-            }
-
-            fetchChart8(getQueryString());
-        });
-    });
 });
