@@ -42,9 +42,9 @@
             <span class="filter-label">YEAR</span>
             <select id="filter-year">
                 <option value="all" selected>All years</option>
+                <option value="2023">2023</option>
                 <option value="2024">2024</option>
                 <option value="2025">2025</option>
-                <option value="2026">2026</option>
             </select>
         </div>
 
@@ -61,28 +61,28 @@
     <!-- 3. KPI SUMMARY ROW -->
     <section id="kpi-grid">
         <div class="kpi-card">
-            <span class="kpi-title">TOTAL REVENUE</span>
+            <span class="kpi-title" id="kpi-revenue-title">TOTAL REVENUE</span>
             <div class="kpi-bottom">
                 <span class="kpi-value" id="kpi-revenue">$0.0M</span>
                 <span class="kpi-delta positive" id="kpi-revenue-delta">▲ 0.0% vs previous year</span>
             </div>
         </div>
         <div class="kpi-card">
-            <span class="kpi-title">PROFIT MARGIN</span>
+            <span class="kpi-title" id="kpi-margin-title">PROFIT MARGIN</span>
             <div class="kpi-bottom">
                 <span class="kpi-value" id="kpi-margin">0.0%</span>
                 <span class="kpi-delta positive" id="kpi-margin-delta">▲ 0.0 pts vs previous year</span>
             </div>
         </div>
         <div class="kpi-card">
-            <span class="kpi-title">TARGET ACHIEVEMENT</span>
+            <span class="kpi-title" id="kpi-target-title">TARGET ACHIEVEMENT</span>
             <div class="kpi-bottom">
                 <span class="kpi-value" id="kpi-target">0%</span>
                 <span class="kpi-delta warning" id="kpi-target-delta">0 pts below target</span>
             </div>
         </div>
         <div class="kpi-card">
-            <span class="kpi-title">RETURN RATE</span>
+            <span class="kpi-title" id="kpi-return-title">RETURN RATE</span>
             <div class="kpi-bottom">
                 <span class="kpi-value" id="kpi-return">0.0%</span>
                 <span class="kpi-delta positive" id="kpi-return-delta">▼ 0.0 pts vs previous year</span>
@@ -101,9 +101,9 @@
                     <p class="subtitle">01 · How is revenue trending?</p>
                 </div>
                 <div class="pill-toggle" id="toggle-chart1">
-                    <button class="active" data-val="per_branch">Per branch</button>
+                    <button data-val="monthly">Monthly</button>
+                    <button class="active" data-val="smooth">3-mo avg</button>
                     <button data-val="indexed">Indexed</button>
-                    <button data-val="total">Total</button>
                 </div>
             </div>
             <div id="chartdiv1" class="chart"></div>

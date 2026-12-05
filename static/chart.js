@@ -6,7 +6,8 @@ const state = {
     currency: 'USD',
     year: 'all',
     categories: ['Phones', 'Tablets', 'Wearables', 'Audio', 'Accessories'],
-    theme: 'light'
+    theme: 'light',
+    chart1View: 'smooth'
 };
 
 // Reads active CSS variables so amCharts colors match Light/Dark mode
@@ -64,17 +65,147 @@ let root1 = null;
 let root2 = null;
 
 function fetchKPIs(qs) {
-    // TODO (Member 1): fetch(`/get-kpis?${qs}`) -> updateKPIs(data)
+    fetch(`/get-kpis?${qs}`)
+        .then(res => res.json())
+        .then(data => updateKPIs(data))
+        .catch(err => console.error('KPI fetch failed:', err));
 }
+
 function updateKPIs(data) {
-    // TODO (Member 1): Populate #kpi-revenue, #kpi-margin, #kpi-target, #kpi-return
+    // ----- Revenue card -----
+    const r = data.revenue;
+    const symbol = state.currency === 'EGP' ? 'EGP ' : '$';
+
+    document.getElementById('kpi-revenue-title').textContent = r.label.toUpperCase();
+    document.getElementById('kpi-revenue').textContent =
+        r.value === null ? '—' : symbol + (r.value / 1e6).toFixed(1) + 'M';
+
+    const delta = document.getElementById('kpi-revenue-delta');
+    if (r.change === null) {
+        delta.textContent = '';
+        delta.className = 'kpi-delta';
+    } else {
+        delta.textContent = (r.change >= 0 ? '▲ ' : '▼ ') + Math.abs(r.change) + '% vs previous year';
+        delta.className = 'kpi-delta ' + (r.change >= 0 ? 'positive' : 'negative');
+    }
+
+    // ----- Return rate card -----
+    const ret = data.returns;
+    document.getElementById('kpi-return').textContent =
+        ret.value === null ? '—' : ret.value.toFixed(1) + '%';
+
+    const retDelta = document.getElementById('kpi-return-delta');
+    if (ret.change === null) {
+        retDelta.textContent = '';
+        retDelta.className = 'kpi-delta';
+    } else {
+        retDelta.textContent = (ret.change > 0 ? '▲ ' : '▼ ') + Math.abs(ret.change) + ' pts vs previous year';
+        // For returns, DOWN is good
+        retDelta.className = 'kpi-delta ' + (ret.change <= 0 ? 'positive' : 'negative');
+    }
+
+    // ----- Profit margin card -----
+    const m = data.margin;
+    document.getElementById('kpi-margin').textContent =
+        m.value === null ? '—' : m.value.toFixed(1) + '%';
+
+    const mDelta = document.getElementById('kpi-margin-delta');
+    if (m.change === null) {
+        mDelta.textContent = '';
+        mDelta.className = 'kpi-delta';
+    } else {
+        mDelta.textContent = (m.change >= 0 ? '▲ ' : '▼ ') + Math.abs(m.change) + ' pts vs previous year';
+        mDelta.className = 'kpi-delta ' + (m.change >= 0 ? 'positive' : 'negative');
+    }
+
+    // ----- Target achievement card -----
+    const t = data.target;
+    document.getElementById('kpi-target').textContent =
+        t.value === null ? '—' : t.value.toFixed(0) + '%';
+
+    const tDelta = document.getElementById('kpi-target-delta');
+    if (t.value === null) {
+        tDelta.textContent = 'No targets yet';
+        tDelta.className = 'kpi-delta';
+    } else {
+        const gap = Math.abs(t.gap);
+        tDelta.textContent = gap + (t.gap >= 0 ? ' pts above target' : ' pts below target');
+        tDelta.className = 'kpi-delta ' +
+            (t.value >= 100 ? 'positive' : t.value >= 90 ? 'warning' : 'negative');
+    }
 }
 
 function fetchChart1(qs) {
-    // TODO (Member 1): fetch(`/get-chart1?${qs}`) -> updateChart1(data)
+    fetch(`/get-chart1?${qs}&view=${state.chart1View}`)
+        .then(res => res.json())
+        .then(data => updateChart1(data))
+        .catch(err => console.error('Chart 1 fetch failed:', err));
 }
+
 function updateChart1(data) {
-    // TODO (Member 1): Dispose root1 if exists, render Line Chart in "chartdiv1"
+    // Remove the old chart before drawing a new one
+    if (root1) { root1.dispose(); root1 = null; }
+    if (!data.series || data.series.length === 0) return;
+
+    const c = getThemeColors();
+
+    root1 = am5.Root.new("chartdiv1");
+    root1.setThemes([am5themes_Animated.new(root1)]);
+
+    const chart = root1.container.children.push(am5xy.XYChart.new(root1, {
+        panX: false, panY: false, wheelX: "none", wheelY: "none",
+        layout: root1.verticalLayout
+    }));
+
+    // X axis: months
+    const xAxis = chart.xAxes.push(am5xy.DateAxis.new(root1, {
+        baseInterval: { timeUnit: "month", count: 1 },
+        renderer: am5xy.AxisRendererX.new(root1, { minGridDistance: 60 })
+    }));
+
+    // Y axis: revenue (or index)
+    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root1, {
+        numberFormat: state.chart1View === 'indexed' ? "#" : "#.#a",
+        renderer: am5xy.AxisRendererY.new(root1, {})
+    }));
+
+    // Axis text and grid colors follow the theme
+    [xAxis, yAxis].forEach(axis => {
+        axis.get("renderer").labels.template.setAll({ fill: am5.color(c.secondary), fontSize: 11 });
+        axis.get("renderer").grid.template.setAll({ stroke: am5.color(c.secondary), strokeOpacity: 0.2 });
+    });
+
+    // Dates arrive as text ("2024-01-01"); amCharts needs timestamps
+    const rows = data.rows.map(r => ({ ...r, date: new Date(r.date).getTime() }));
+
+    const palette = [c.egypt, c.teal, c.amber, c.purple, c.global, c.good];
+
+    data.series.forEach((name, i) => {
+        let color = palette[i % palette.length];
+        if (name === 'Egypt') color = c.egypt;
+        if (name.startsWith('Global')) color = c.global;
+
+        const series = chart.series.push(am5xy.LineSeries.new(root1, {
+            name: name,
+            xAxis: xAxis,
+            yAxis: yAxis,
+            valueYField: name,
+            valueXField: "date",
+            stroke: am5.color(color),
+            tooltip: am5.Tooltip.new(root1, { labelText: "{name}: {valueY.formatNumber('#,###')}" })
+        }));
+        series.strokes.template.setAll({ strokeWidth: 2.5 });
+        series.data.setAll(rows);
+        series.appear(800);
+    });
+
+    chart.set("cursor", am5xy.XYCursor.new(root1, { behavior: "none" }));
+
+    const legend = chart.children.push(am5.Legend.new(root1, { centerX: am5.p50, x: am5.p50 }));
+    legend.labels.template.setAll({ fill: am5.color(c.text), fontSize: 11 });
+    legend.data.setAll(chart.series.values);
+
+    chart.appear(800, 100);
 }
 
 function fetchChart2(qs) {
@@ -196,6 +327,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const group = this.parentElement;
             group.querySelectorAll('button').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
+
+            if (group.id === 'toggle-chart1') state.chart1View = this.dataset.val;   // <- add this line
+
             refreshDashboard();
         });
     });
