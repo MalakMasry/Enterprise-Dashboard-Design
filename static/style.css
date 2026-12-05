@@ -138,11 +138,16 @@ body {
     box-shadow: var(--shadow-sm);
 }
 
+.category-filters {
+    flex-wrap: wrap;
+}
+
 .filter-group {
     display: flex;
     align-items: center;
     gap: 10px;
     font-size: 0.78rem;
+    min-width: 0;
 }
 
 .filter-label {
@@ -194,6 +199,7 @@ body {
     border-radius: 10px;
     padding: 12px 16px;
     box-shadow: var(--shadow-sm);
+    min-width: 0;
 }
 
 .kpi-title {
@@ -262,6 +268,12 @@ body {
     margin-bottom: 10px;
 }
 
+.card-header p {
+    font-size: 0.7rem;
+    color: var(--text-secondary);
+    margin-top: 3px;
+}
+
 .card-header h3 {
     font-size: 0.85rem;
     font-weight: 700;
@@ -287,6 +299,163 @@ body {
 }
 
 /* =========================================================
+   CHART 06 - EXPENSES SUMMARY
+   ========================================================= */
+
+.chart6-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 4px 0 12px;
+}
+
+.chart6-summary-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.chart6-summary-value {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+
+.chart6-summary-comparison {
+    margin-left: auto;
+}
+
+.chart6-summary-comparison .chart6-summary-value {
+    color: var(--text-secondary);
+}
+
+.chart6-yoy {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 5px 14px;
+    margin: -4px 0 10px;
+}
+
+.chart6-yoy-heading {
+    grid-column: 1 / -1;
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.chart6-yoy-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+}
+
+.chart6-yoy-value {
+    color: var(--text-primary);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+
+/* =========================================================
+   CHART 07 - RETURNS SUMMARY (by beshoy)
+   ========================================================= */
+
+.chart7-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 4px 0 12px;
+}
+
+.chart7-summary-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.chart7-summary-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+
+.chart7-summary-value {
+    color: var(--text-primary);
+    font-weight: 700;
+}
+
+.chart7 {
+    height: 260px;
+}
+
+/* =========================================================
+   CHART 08 - CUSTOMER SEGMENTS
+   ========================================================= */
+
+.chart8-controls {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 5px;
+}
+
+.chart8-toggle {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    background-color: var(--bg-pill);
+}
+
+.chart8-toggle button {
+    padding: 4px 9px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.chart8-toggle button.active {
+    background-color: var(--color-egypt);
+    color: var(--color-egypt-text);
+}
+
+.chart8 {
+    height: 330px;
+}
+
+@media (max-width: 768px) {
+    body {
+        padding: 12px;
+    }
+
+    .top-bar {
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .chart8-controls {
+        align-items: flex-start;
+    }
+
+    .kpi-bottom {
+        flex-wrap: wrap;
+    }
+}
+
+
+/* =========================================================
    7. RESPONSIVE BREAKPOINTS
    ========================================================= */
 @media (max-width: 1280px) {
@@ -302,7 +471,3 @@ body {
     }
 }
 
-.filter-group label:has(input:disabled) {
-    opacity: 0.4;
-    cursor: not-allowed;
-}
