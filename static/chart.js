@@ -1,3 +1,4 @@
+
 // =========================================================
 // 1. SHARED GLOBAL STATE & HELPERS
 // =========================================================
@@ -26,7 +27,7 @@ function getThemeColors() {
     };
 }
 
-// Builds URL query string from current global filters (e.g., "scope=egypt&currency=USD...")
+// Builds URL query string from current global filters
 function getQueryString() {
     const params = new URLSearchParams();
     params.append('scope', state.scope);
@@ -85,33 +86,428 @@ function updateChart2(data) {
 }
 
 
-// =========================================================
-// 3. MEMBER 2: CHART 03, CHART 04 & CHART 05
-// =========================================================
+
+ // =========================================================
+ // 3. MEMBER 2: CHART 03, CHART 04 & CHART 05
+ // =========================================================
+
 let root3 = null;
 let root4 = null;
 let root5 = null;
 
+let drilldownCategory = null;
+
+
+// =========================================================
+// CHART 03: Branches & Sales Channels
+// =========================================================
+
 function fetchChart3(qs) {
-    // TODO (Member 2): fetch(`/get-chart3?${qs}`) -> updateChart3(data)
+
+    fetch(`/get-chart3?${qs}`)
+        .then(response => response.json())
+        .then(data => {
+            updateChart3(data);
+        })
+        .catch(error => console.error('Error:', error));
 }
+
+
 function updateChart3(data) {
-    // TODO (Member 2): Dispose root3 if exists, render Clustered Column Chart in "chartdiv3"
+
+    if (root3) {
+        root3.dispose();
+    }
+
+    am5.ready(function () {
+
+        root3 = am5.Root.new("chartdiv3");
+
+        root3.setThemes([
+            am5themes_Animated.new(root3)
+        ]);
+
+        var chart = root3.container.children.push(
+            am5xy.XYChart.new(root3, {
+                layout: root3.verticalLayout,
+                panX: true,
+                panY: true,
+                wheelX: "panX",
+                wheelY: "zoomX",
+                pinchZoomX: true
+            })
+        );
+
+        var legend = chart.children.unshift(
+            am5.Legend.new(root3, {
+                centerX: am5.p50,
+                x: am5.p50,
+                layout: root3.horizontalLayout
+            })
+        );
+
+        legend.labels.template.setAll({
+            fontSize: 10
+        });
+
+        legend.markers.template.setAll({
+            width: 10,
+            height: 10
+        });
+
+        var cursor = chart.set("cursor",
+            am5xy.XYCursor.new(root3, {})
+        );
+
+        cursor.lineY.set("visible", false);
+
+        var xRenderer = am5xy.AxisRendererX.new(root3, {
+            minGridDistance: 10
+        });
+
+        xRenderer.labels.template.setAll({
+            fontSize: 10,
+            rotation: -35,
+            centerY: am5.p50,
+            centerX: am5.p100
+        });
+
+        var xAxis = chart.xAxes.push(
+            am5xy.CategoryAxis.new(root3, {
+                categoryField: "branch",
+                renderer: xRenderer,
+                tooltip: am5.Tooltip.new(root3, {})
+            })
+        );
+
+        var yAxis = chart.yAxes.push(
+            am5xy.ValueAxis.new(root3, {
+                min: 0,
+                renderer: am5xy.AxisRendererY.new(root3, {
+                    strokeOpacity: 0.1
+                })
+            })
+        );
+
+        var branches = [...new Set(
+            data.map(item =>
+                String(item.branch).replace("Samsung Store - ", "")
+            )
+        )];
+
+        xAxis.data.setAll(
+            branches.map(branch => ({
+                branch: branch
+            }))
+        );
+
+        var channels = [...new Set(
+            data.map(item => item.channel)
+        )];
+
+        channels.forEach(function (channel) {
+
+            var series = chart.series.push(
+                am5xy.ColumnSeries.new(root3, {
+                    name: channel,
+                    xAxis: xAxis,
+                    yAxis: yAxis,
+                    valueYField: "value",
+                    categoryXField: "branch",
+                    clustered: true,
+                    tooltip: am5.Tooltip.new(root3, {
+                        labelText: "{name}\nBranch: {categoryX}\nSales: {valueY}"
+                    })
+                })
+            );
+
+            var seriesData = branches.map(function (branch) {
+
+                var item = data.find(function (record) {
+
+                    return String(record.branch).replace("Samsung Store - ", "") === branch &&
+                           record.channel === channel;
+
+                });
+
+                return {
+                    branch: branch,
+                    value: item ? Number(item.value) : 0
+                };
+
+            });
+
+            series.columns.template.setAll({
+                cornerRadiusTL: 5,
+                cornerRadiusTR: 5
+            });
+
+            series.data.setAll(seriesData);
+
+            series.appear(1000);
+        });
+
+        legend.data.setAll(chart.series.values);
+
+        chart.appear(1000, 100);
+
+    });
 }
+
+
+// =========================================================
+// CHART 04: Revenue by Category + Drill Down
+// =========================================================
 
 function fetchChart4(qs) {
-    // TODO (Member 2): fetch(`/get-chart4?${qs}`) -> updateChart4(data)
-}
-function updateChart4(data) {
-    // TODO (Member 2): Dispose root4 if exists, render Drill-down Column Chart in "chartdiv4"
+
+    let url = `/get-chart4?${qs}`;
+
+    if (drilldownCategory) {
+        url += `&drilldown=${encodeURIComponent(drilldownCategory)}`;
+    }
+
+    fetch(url)
+        .then(response => response.json())
+        .then(data => {
+            updateChart4(data);
+        })
+        .catch(error => console.error('Error:', error));
 }
 
+
+function updateChart4(data) {
+
+    if (root4) {
+        root4.dispose();
+    }
+
+    am5.ready(function () {
+
+        root4 = am5.Root.new("chartdiv4");
+
+        root4.numberFormatter.set(
+            "numberFormat",
+            state.currency === "EGP" ? "#,### 'EGP'" : "$#,###"
+        );
+
+        root4.setThemes([
+            am5themes_Animated.new(root4)
+        ]);
+
+        var chart = root4.container.children.push(
+            am5xy.XYChart.new(root4, {
+                panX: true,
+                panY: false,
+                wheelX: "panX",
+                wheelY: "zoomX"
+            })
+        );
+
+        var xRenderer = am5xy.AxisRendererX.new(root4, {
+            minGridDistance: 10
+        });
+
+        xRenderer.labels.template.setAll({
+            fontSize: 10,
+            rotation: -25,
+            centerY: am5.p50,
+            centerX: am5.p100,
+            maxWidth: 95,
+            oversizedBehavior: "truncate"
+        });
+
+        var xAxis = chart.xAxes.push(
+            am5xy.CategoryAxis.new(root4, {
+                categoryField: drilldownCategory ? "product" : "category",
+                renderer: xRenderer,
+                tooltip: am5.Tooltip.new(root4, {})
+            })
+        );
+
+        var yAxis = chart.yAxes.push(
+            am5xy.ValueAxis.new(root4, {
+                min: 0,
+                renderer: am5xy.AxisRendererY.new(root4, {})
+            })
+        );
+
+        var series = chart.series.push(
+            am5xy.ColumnSeries.new(root4, {
+                name: "Revenue",
+                xAxis: xAxis,
+                yAxis: yAxis,
+                valueYField: "value",
+                categoryXField: drilldownCategory ? "product" : "category",
+                tooltip: am5.Tooltip.new(root4, {
+                    labelText: "{categoryX}: {valueY}"
+                })
+            })
+        );
+
+        xAxis.data.setAll(data);
+        series.data.setAll(data);
+
+        series.columns.template.setAll({
+            cornerRadiusTL: 5,
+            cornerRadiusTR: 5,
+            cursorOverStyle: "pointer"
+        });
+
+        series.columns.template.adapters.add(
+            "fill",
+            function(fill, target) {
+                return root4.interfaceColors.get("primaryButton");
+            }
+        );
+
+        series.columns.template.events.on("click", function(ev) {
+
+            if (!drilldownCategory && ev.target.dataItem) {
+
+                drilldownCategory =
+                    ev.target.dataItem.dataContext.category;
+
+                fetchChart4(getQueryString());
+
+            }
+
+        });
+
+        var resetButton = document.getElementById("reset-chart4");
+
+        if (resetButton) {
+
+            resetButton.style.display =
+                drilldownCategory ? "block" : "none";
+
+            resetButton.onclick = function() {
+
+                drilldownCategory = null;
+
+                fetchChart4(getQueryString());
+
+            };
+
+        }
+
+        series.appear(1000);
+        chart.appear(1000, 100);
+
+    });
+}
+
+
+// =========================================================
+// CHART 05: Product Performance Bubble Chart
+// =========================================================
+
 function fetchChart5(qs) {
-    // TODO (Member 2): fetch(`/get-chart5?${qs}`) -> updateChart5(data)
+
+    fetch(`/get-chart5?${qs}`)
+        .then(response => response.json())
+        .then(data => {
+            updateChart5(data);
+        })
+        .catch(error => console.error('Error:', error));
 }
+
+
+
+
 function updateChart5(data) {
-    // TODO (Member 2): Dispose root5 if exists, render Quadrant Bubble Scatter in "chartdiv5"
+    if (root5) {
+        root5.dispose();
+    }
+
+    root5 = am5.Root.new("chartdiv5");
+    root5.setThemes([am5themes_Animated.new(root5)]);
+
+    let chart = root5.container.children.push(
+        am5xy.XYChart.new(root5, {
+            panX: true,
+            panY: true,
+            wheelX: "zoomX",
+            wheelY: "zoomY",
+            layout: root5.verticalLayout
+        })
+    );
+
+    let unitsValues = data.map(item => Number(item.units) || 0);
+    let marginValues = data.map(item => Number(item.margin) || 0);
+
+    let unitsRange = Math.max(...unitsValues) - Math.min(...unitsValues);
+    let marginRange = Math.max(...marginValues) - Math.min(...marginValues);
+
+    let unitsOffset = unitsRange * 0.025 || 1;
+    let marginOffset = marginRange * 0.025 || 1;
+
+    let chartData = data.map((item, index) => {
+        let angle = index * 2.4;
+
+        return {
+            ...item,
+            plotUnits: Number(item.units) + Math.cos(angle) * unitsOffset,
+            plotMargin: Number(item.margin) + Math.sin(angle) * marginOffset
+        };
+    });
+
+    let maxRevenue = Math.max(
+        ...data.map(item => Number(item.revenue) || 0),
+        1
+    );
+
+    let xAxis = chart.xAxes.push(
+        am5xy.ValueAxis.new(root5, {
+            renderer: am5xy.AxisRendererX.new(root5, {}),
+            min: 0
+        })
+    );
+
+    let yAxis = chart.yAxes.push(
+        am5xy.ValueAxis.new(root5, {
+            renderer: am5xy.AxisRendererY.new(root5, {}),
+            min: 0
+        })
+    );
+
+    let series = chart.series.push(
+        am5xy.LineSeries.new(root5, {
+            xAxis: xAxis,
+            yAxis: yAxis,
+            valueXField: "plotUnits",
+            valueYField: "plotMargin",
+            tooltip: am5.Tooltip.new(root5, {
+                labelText: "{product}\nUnits: {units}\nMargin: {margin}%\nRevenue: {revenue}"
+            })
+        })
+    );
+
+    series.strokes.template.set("visible", false);
+
+    series.bullets.push(function(root, series, dataItem) {
+        let revenue = Number(dataItem.dataContext.revenue) || 0;
+        let radius = 6 + 14 * Math.sqrt(revenue / maxRevenue);
+
+        return am5.Bullet.new(root, {
+            sprite: am5.Circle.new(root, {
+                radius: radius,
+                fill: series.get("fill"),
+                fillOpacity: 0.65,
+                stroke: root.interfaceColors.get("background"),
+                strokeWidth: 2
+            })
+        });
+    });
+
+    series.data.setAll(chartData);
+
+    chart.set("cursor", am5xy.XYCursor.new(root5, {}));
+
+    chart.appear(1000, 100);
+    series.appear(1000);
 }
+
 
 
 // =========================================================

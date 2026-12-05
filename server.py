@@ -66,20 +66,152 @@ def get_chart2():
 # =========================================================
 @app.route('/get-chart3')
 def get_chart3():
-    # TODO (Member 2): Query sales channels by branch -> return records JSON
-    return jsonify([])
+
+    where_sql, curr_col, scope, year, categories = get_filters()
+
+    metric = request.args.get('metric', 'revenue')
+
+    if metric == 'units':
+        value_col = 'units_sold'
+    else:
+        value_col = 'revenue_' + curr_col
+    branch_col = "CASE WHEN l.country = 'Egypt' THEN 'Egypt' ELSE 'Global' END" if scope == 'global' else "b.branch_name"
+    query = f"""
+        SELECT
+            b.branch_name AS branch,
+            s.sales_channel AS channel,
+            SUM(s.{value_col}) AS value
+        FROM Sales s
+        JOIN Branches b
+        ON s.branch_id = b.branch_id
+        JOIN Locations l
+        ON b.location_id = l.location_id
+        JOIN Products p
+        ON s.product_id = p.product_id
+        {where_sql}
+        GROUP BY b.branch_name, s.sales_channel
+        ORDER BY b.branch_name
+    """
+
+    df = pd.read_sql(query, engine)
+
+    data = df.to_dict(orient='records')
+
+    return jsonify(data)
+
 
 
 @app.route('/get-chart4')
 def get_chart4():
-    # TODO (Member 2): Query revenue by product category (and drill-down) -> return records JSON
-    return jsonify([])
+
+    where_sql, curr_col, scope, year, categories = get_filters()
+
+    category = request.args.get('drilldown')
+
+    if category:
+
+        if where_sql:
+            filter_sql = where_sql + " AND p.category = :category"
+        else:
+            filter_sql = "WHERE p.category = :category"
+
+        query = f"""
+            SELECT
+                p.product_name AS product,
+                SUM(s.revenue_{curr_col}) AS value
+            FROM Sales s
+            JOIN Products p
+            ON s.product_id = p.product_id
+            JOIN Branches b
+            ON s.branch_id = b.branch_id
+            JOIN Locations l
+            ON s.location_id = l.location_id
+            {filter_sql}
+            GROUP BY p.product_id, p.product_name
+            ORDER BY value DESC
+        """
+
+        df = pd.read_sql(
+            query, engine, params={"category": category}
+        )
+
+    else:
+
+        query = f"""
+            SELECT
+                p.category AS category,
+                SUM(s.revenue_{curr_col}) AS value
+            FROM Sales s
+            JOIN Products p
+            ON s.product_id = p.product_id
+            JOIN Branches b
+            ON s.branch_id = b.branch_id
+            JOIN Locations l
+            ON s.location_id = l.location_id
+            {where_sql}
+            GROUP BY p.category
+            ORDER BY value DESC
+        """
+
+        df = pd.read_sql(query, engine)
+
+    return jsonify(df.to_dict(orient='records'))
 
 
 @app.route('/get-chart5')
 def get_chart5():
-    # TODO (Member 2): Query product volume, margin, and revenue -> return records JSON
-    return jsonify([])
+
+    where_sql, curr_col, scope, year, categories = get_filters()
+
+    if curr_col == 'egp':
+        revenue_col = 'revenue_egp'
+        cost_expression = 'pc.unit_cost_usd * s.fx_rate_egp_per_usd'
+    else:
+        revenue_col = 'revenue_usd'
+        cost_expression = 'pc.unit_cost_usd'
+
+    query = f"""
+        SELECT
+            p.product_name AS product,
+
+            SUM(s.units_sold) AS units,
+
+            SUM(s.{revenue_col}) AS revenue,
+
+            CASE
+                WHEN SUM(s.{revenue_col}) > 0
+                THEN
+                    (
+                        SUM(s.{revenue_col}) -
+                        SUM(s.units_sold * {cost_expression})
+                    ) * 100.0 / SUM(s.{revenue_col})
+                ELSE 0
+            END AS margin
+
+        FROM Sales s
+
+        JOIN Products p
+        ON s.product_id = p.product_id
+
+        JOIN Locations l
+        ON s.location_id = l.location_id
+
+        JOIN Product_Costs pc
+        ON s.product_id = pc.product_id
+        AND s.year = pc.year
+        AND pc.market = (CASE WHEN l.country = 'Egypt' THEN 'Egypt' ELSE 'Global' END)
+        {where_sql}
+
+        GROUP BY p.product_id, p.product_name
+
+        ORDER BY revenue DESC
+    """
+
+    df = pd.read_sql(query, engine)
+
+    data = df.to_dict(orient='records')
+
+    return jsonify(data)
 
 
 # =========================================================
