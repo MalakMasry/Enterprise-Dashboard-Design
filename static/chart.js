@@ -154,6 +154,7 @@ function fetchChart6(qs) {
             const container = document.getElementById('chartdiv6');
             const summaryContainer =
                 document.getElementById('chart6-summary');
+            const yoyContainer = document.getElementById('chart6-yoy');
 
             if (root6) {
                 root6.dispose();
@@ -165,6 +166,7 @@ function fetchChart6(qs) {
                     Unable to load expenses data: ${error.message}
                 </p>`;
             summaryContainer.innerHTML = '';
+            yoyContainer.innerHTML = '';
         });
 }
 
@@ -181,9 +183,11 @@ function updateChart6(data) {
     const container = document.getElementById('chartdiv6');
     const summaryContainer =
         document.getElementById('chart6-summary');
+    const yoyContainer = document.getElementById('chart6-yoy');
 
     container.innerHTML = '';
     summaryContainer.innerHTML = '';
+    yoyContainer.innerHTML = '';
 
     const totalExpenses = (data || []).reduce(
         (total, item) => total + Number(item.total_expense || 0),
@@ -210,6 +214,98 @@ function updateChart6(data) {
     summaryItem.appendChild(summaryLabel);
     summaryItem.appendChild(summaryValue);
     summaryContainer.appendChild(summaryItem);
+
+    if (data && data.length > 0) {
+        const comparison = data[0];
+        const comparisonItem = document.createElement('div');
+        comparisonItem.className =
+            'chart6-summary-item chart6-summary-comparison';
+
+        const comparisonLabel = document.createElement('span');
+        comparisonLabel.className = 'chart6-summary-label';
+        comparisonLabel.textContent = comparison.comparison_label;
+
+        const comparisonValue = document.createElement('strong');
+        comparisonValue.className = 'chart6-summary-value';
+
+        const comparisonTotal = data.reduce(
+            (total, item) => total + Number(item.comparison_total || 0),
+            0
+        );
+        const previousTotal = data.reduce(
+            (total, item) => total + Number(item.previous_total || 0),
+            0
+        );
+        const hasPreviousData = data.some(item => item.has_previous_data);
+
+        if (hasPreviousData && previousTotal > 0) {
+            const change = comparisonTotal - previousTotal;
+            const percentageChange = change / previousTotal * 100;
+            const changeFormatter = new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: state.currency,
+                notation: 'compact',
+                maximumFractionDigits: 1
+            });
+            const sign = percentageChange > 0 ? '+' : '';
+            comparisonValue.textContent =
+                `${sign}${percentageChange.toFixed(1)}% ` +
+                `(${changeFormatter.format(change)})`;
+        } else {
+            comparisonValue.textContent = 'No prior-year data';
+        }
+
+        comparisonItem.appendChild(comparisonLabel);
+        comparisonItem.appendChild(comparisonValue);
+        summaryContainer.appendChild(comparisonItem);
+
+        const yoyHeading = document.createElement('span');
+        yoyHeading.className = 'chart6-yoy-heading';
+        yoyHeading.textContent =
+            `${comparison.comparison_label} by expense type`;
+        yoyContainer.appendChild(yoyHeading);
+
+        const changeFormatter = new Intl.NumberFormat('en-US', {
+            style: 'currency',
+            currency: state.currency,
+            notation: 'compact',
+            maximumFractionDigits: 1
+        });
+
+        data.forEach(item => {
+            const yoyItem = document.createElement('div');
+            yoyItem.className = 'chart6-yoy-item';
+
+            const expenseType = document.createElement('span');
+            expenseType.textContent = item.expense_type;
+
+            const yoyValue = document.createElement('strong');
+            yoyValue.className = 'chart6-yoy-value';
+
+            if (
+                item.has_previous_data &&
+                item.yoy_percentage !== null &&
+                Number.isFinite(Number(item.yoy_percentage))
+            ) {
+                const percentage = Number(item.yoy_percentage);
+                const sign = percentage > 0 ? '+' : '';
+                yoyValue.textContent = `${sign}${percentage.toFixed(1)}%`;
+
+                const change =
+                    Number(item.comparison_total || 0) -
+                    Number(item.previous_total || 0);
+                yoyItem.title =
+                    `Change: ${changeFormatter.format(change)}`;
+            } else {
+                yoyValue.textContent = 'N/A';
+                yoyItem.title = 'No prior-year comparison available';
+            }
+
+            yoyItem.appendChild(expenseType);
+            yoyItem.appendChild(yoyValue);
+            yoyContainer.appendChild(yoyItem);
+        });
+    }
 
     if (!data || data.length === 0) {
         container.innerHTML =

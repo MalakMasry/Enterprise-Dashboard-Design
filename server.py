@@ -155,9 +155,117 @@ def get_chart6():
         if df.empty:
             return jsonify([])
 
-        # Convert DataFrame to JSON
         records = df.to_dict(orient='records')
 
+        if year == 'all':
+            years_df = pd.read_sql_query(
+                text(f"""
+                    SELECT DISTINCT year
+                    FROM Expenses
+                    WHERE market = :market
+                      AND {amount_col} IS NOT NULL
+                    ORDER BY year DESC
+                    LIMIT 1
+                """),
+                engine,
+                params={'market': scope.capitalize()}
+            )
+            if years_df.empty:
+                return jsonify(records)
+            comparison_year = int(years_df.iloc[0]['year'])
+        else:
+            comparison_year = int(year)
+
+        previous_year = comparison_year - 1
+        comparison_query = f"""
+            SELECT
+                expense_type,
+                SUM(
+                    CASE WHEN year = :comparison_year
+                    THEN {amount_col} ELSE 0 END
+                ) AS comparison_total,
+                SUM(
+                    CASE WHEN year = :previous_year
+                    THEN {amount_col} ELSE 0 END
+                ) AS previous_total,
+                COUNT(
+                    CASE WHEN year = :previous_year THEN 1 END
+                ) AS previous_records
+            FROM Expenses
+            WHERE market = :market
+              AND {amount_col} IS NOT NULL
+              AND year IN (:comparison_year, :previous_year)
+            GROUP BY expense_type
+        """
+        comparison_df = pd.read_sql_query(
+            text(comparison_query),
+            engine,
+            params={
+                'market': scope.capitalize(),
+                'comparison_year': comparison_year,
+                'previous_year': previous_year
+            }
+        )
+
+        records_by_type = {
+            record['expense_type']: record
+            for record in records
+        }
+        comparison_by_type = {
+            record['expense_type']: record
+            for record in comparison_df.to_dict(orient='records')
+        }
+
+        for expense_type in comparison_by_type:
+            if expense_type not in records_by_type:
+                records_by_type[expense_type] = {
+                    'expense_type': expense_type,
+                    'expense_records': 0,
+                    'total_expense': 0,
+                    'percentage': 0
+                }
+
+        comparison_label = (
+            'Latest YoY'
+            if year == 'all'
+            else 'YoY'
+        )
+        for record in records_by_type.values():
+            comparison = comparison_by_type.get(record['expense_type'], {})
+            comparison_total = float(
+                comparison.get('comparison_total') or 0
+            )
+            previous_total = float(
+                comparison.get('previous_total') or 0
+            )
+            has_previous_data = int(
+                comparison.get('previous_records') or 0
+            ) > 0
+
+            record['comparison_year'] = comparison_year
+            record['previous_year'] = previous_year
+            record['comparison_label'] = (
+                f'{comparison_label} '
+                f'({comparison_year} vs {previous_year})'
+            )
+            record['comparison_total'] = comparison_total
+            record['previous_total'] = previous_total
+            record['has_previous_data'] = has_previous_data
+            record['yoy_percentage'] = (
+                round(
+                    100 * (comparison_total - previous_total)
+                    / previous_total,
+                    2
+                )
+                if has_previous_data and previous_total > 0
+                else None
+            )
+
+        records = sorted(
+            records_by_type.values(),
+            key=lambda record: record['total_expense'],
+            reverse=True
+        )
         return jsonify(records)
 
     except Exception as e:

@@ -323,6 +323,44 @@ body {
 }
 
 
+//yoy of chart 6
+.chart6-summary-comparison {
+    margin-left: auto;
+}
+
+.chart6-summary-comparison .chart6-summary-value {
+    color: var(--text-secondary);
+}
+
+.chart6-yoy {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 5px 14px;
+    margin: -4px 0 10px;
+}
+
+.chart6-yoy-heading {
+    grid-column: 1 / -1;
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+    font-weight: 600;
+}
+
+.chart6-yoy-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 0.68rem;
+}
+
+.chart6-yoy-value {
+    color: var(--text-primary);
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+
 /* =========================================================
    CHART 07 - RETURNS SUMMARY (by beshoy)
    ========================================================= */
