@@ -1,3 +1,4 @@
+
 // =========================================================
 // 1. SHARED GLOBAL STATE & HELPERS
 // =========================================================
@@ -29,7 +30,7 @@ function getThemeColors() {
     };
 }
 
-// Builds URL query string from current global filters (e.g., "scope=egypt&currency=USD...")
+// Builds URL query string from current global filters
 function getQueryString() {
     const params = new URLSearchParams();
     params.append('scope', state.scope);
@@ -75,6 +76,7 @@ function fetchKPIs(qs) {
         .then(updateKPIs)
         .catch(error => console.error('KPI fetch failed:', error));
 }
+
 function updateKPIs(data) {
     const symbol = state.currency === 'EGP' ? 'EGP ' : '$';
     const revenue = data.revenue;
@@ -120,6 +122,7 @@ function fetchChart1(qs) {
         .then(updateChart1)
         .catch(error => showChartError('chartdiv1', error));
 }
+
 function updateChart1(data) {
     if (root1) root1.dispose();
     const container = document.getElementById('chartdiv1');
@@ -174,6 +177,7 @@ function fetchChart2(qs) {
         .then(updateChart2)
         .catch(error => showChartError('chartdiv2', error));
 }
+
 function updateChart2(data) {
     if (root2) root2.dispose();
     const container = document.getElementById('chartdiv2');
@@ -241,13 +245,19 @@ function showChartError(containerId, error) {
 }
 
 
-// =========================================================
-// 3. MEMBER 2: CHART 03, CHART 04 & CHART 05
-// =========================================================
+
+ // =========================================================
+ // 3. MEMBER 2: CHART 03, CHART 04 & CHART 05
+ // =========================================================
+
 let root3 = null;
 let root4 = null;
 let root5 = null;
 let drilldownCategory = null;
+
+// =========================================================
+// CHART 03: Branches & Sales Channels
+// =========================================================
 
 function fetchChart3(qs) {
     fetch(`/get-chart3?${qs}&metric=${state.chart3Metric}`)
@@ -258,6 +268,8 @@ function fetchChart3(qs) {
         .then(updateChart3)
         .catch(error => showChartError('chartdiv3', error));
 }
+
+
 function updateChart3(data) {
     if (root3) root3.dispose();
     const container = document.getElementById('chartdiv3');
@@ -308,6 +320,11 @@ function updateChart3(data) {
     chart.appear(800, 100);
 }
 
+
+// =========================================================
+// CHART 04: Revenue by Category + Drill Down
+// =========================================================
+
 function fetchChart4(qs) {
     const drilldown = drilldownCategory
         ? `&drilldown=${encodeURIComponent(drilldownCategory)}`
@@ -320,6 +337,8 @@ function fetchChart4(qs) {
         .then(updateChart4)
         .catch(error => showChartError('chartdiv4', error));
 }
+
+
 function updateChart4(data) {
     if (root4) root4.dispose();
     const container = document.getElementById('chartdiv4');
@@ -370,6 +389,11 @@ function updateChart4(data) {
     chart.appear(800, 100);
 }
 
+
+// =========================================================
+// CHART 05: Product Performance Bubble Chart
+// =========================================================
+
 function fetchChart5(qs) {
     fetch(`/get-chart5?${qs}`)
         .then(response => {
@@ -379,6 +403,10 @@ function fetchChart5(qs) {
         .then(updateChart5)
         .catch(error => showChartError('chartdiv5', error));
 }
+
+
+
+
 function updateChart5(data) {
     if (root5) root5.dispose();
     const container = document.getElementById('chartdiv5');
@@ -421,6 +449,7 @@ function updateChart5(data) {
     chart.set('cursor', am5xy.XYCursor.new(root5, {}));
     chart.appear(800, 100);
 }
+
 
 
 // =========================================================
